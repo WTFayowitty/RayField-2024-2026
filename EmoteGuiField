@@ -1,0 +1,353 @@
+-- Medium Green & Black Hub UI with Button Callbacks + CLOSE / SHOW UP (Standalone Luau)
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+local GUI_NAME = "MediumGreenBlackHubUI"
+local TOGGLE_KEY = Enum.KeyCode.RightControl
+
+-- Remove existing UI if re-running
+local existing = playerGui:FindFirstChild(GUI_NAME)
+if existing then
+	existing:Destroy()
+end
+
+local Colors = {
+	GreenBorder = Color3.fromRGB(34, 197, 94),
+	GreenBright = Color3.fromRGB(74, 222, 128),
+	GreenButton = Color3.fromRGB(21, 128, 61),
+	GreenExecute = Color3.fromRGB(34, 197, 94),
+	MutedText = Color3.fromRGB(134, 175, 148),
+	DarkCard = Color3.fromRGB(16, 26, 20),
+	ButtonBg = Color3.fromRGB(22, 42, 30),
+	CloseBg = Color3.fromRGB(45, 22, 26),
+	White = Color3.fromRGB(236, 253, 245),
+	Black = Color3.fromRGB(7, 12, 9),
+	ErrorText = Color3.fromRGB(248, 113, 113),
+}
+
+local BASE_W = 540
+local BASE_H = 430
+local MIN_H = 56
+
+local function runRemoteUrl(url, allowTrueArg)
+	assert(type(loadstring) == "function", "loadstring is not available in this environment")
+	local src = allowTrueArg and game:HttpGet(url, true) or game:HttpGet(url)
+	assert(type(src) == "string" and src:find("%S"), "Empty or invalid response from URL")
+	local fn, compileErr = loadstring(src)
+	assert(type(fn) == "function", tostring(compileErr))
+	return fn()
+end
+
+local function addCorner(inst, radius)
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, radius or 9)
+	corner.Parent = inst
+	return inst
+end
+
+local function makeFrame(parent, pos, size, color, radius)
+	local f = Instance.new("Frame")
+	f.Position = pos
+	f.Size = size
+	f.BackgroundColor3 = color
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	if radius then
+		addCorner(f, radius)
+	end
+	return f
+end
+
+local function makeLabel(parent, text, pos, size, textSize, color, xAlign)
+	local lbl = Instance.new("TextLabel")
+	lbl.Text = text
+	lbl.Position = pos
+	lbl.Size = size
+	lbl.TextSize = textSize or 13
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextColor3 = color or Colors.White
+	lbl.BackgroundTransparency = 1
+	lbl.TextXAlignment = xAlign or Enum.TextXAlignment.Left
+	lbl.TextTruncate = Enum.TextTruncate.AtEnd
+	lbl.Parent = parent
+	return lbl
+end
+
+local function makeButton(parent, text, pos, size, bgColor, textColor, textSize)
+	local btn = Instance.new("TextButton")
+	btn.Text = text
+	btn.Position = pos
+	btn.Size = size
+	btn.BackgroundColor3 = bgColor
+	btn.TextColor3 = textColor
+	btn.TextSize = textSize or 13
+	btn.Font = Enum.Font.GothamBold
+	btn.BorderSizePixel = 0
+	btn.AutoButtonColor = true
+	btn.Parent = parent
+	addCorner(btn, 7)
+	return btn
+end
+
+-- ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 50
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.Parent = playerGui
+
+-- Floating "SHOW UP" button when closed/hidden
+local showUpBtn = makeButton(
+	screenGui,
+	"SHOW UP",
+	UDim2.fromOffset(16, 16),
+	UDim2.fromOffset(118, 36),
+	Colors.GreenButton,
+	Colors.White,
+	13
+)
+showUpBtn.Visible = false
+showUpBtn.ZIndex = 20
+
+local showUpStroke = Instance.new("UIStroke")
+showUpStroke.Color = Colors.GreenBorder
+showUpStroke.Thickness = 2
+showUpStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+showUpStroke.Parent = showUpBtn
+
+-- Outer Border & Inner Canvas
+local outerFrame = makeFrame(screenGui, UDim2.fromOffset(0, 0), UDim2.fromOffset(BASE_W, BASE_H), Colors.GreenBorder, 11)
+local uiScale = Instance.new("UIScale")
+uiScale.Scale = 1
+uiScale.Parent = outerFrame
+
+local innerFrame = makeFrame(outerFrame, UDim2.fromOffset(4, 4), UDim2.fromOffset(BASE_W - 8, BASE_H - 8), Colors.Black, 9)
+innerFrame.ClipsDescendants = true
+
+-- Subtle drifting green cross accents
+for i = 1, 18 do
+	local xPos = (i * 113) % (BASE_W - 28)
+	local accent = makeFrame(innerFrame, UDim2.fromOffset(xPos, -24), UDim2.fromOffset(12, 18), Colors.GreenBright, nil)
+	accent.BackgroundTransparency = 1
+
+	local alpha = 0.68 + (i % 4) * 0.06
+	local vBar = makeFrame(accent, UDim2.fromOffset(5, 0), UDim2.fromOffset(2, 18), Colors.GreenBright, nil)
+	vBar.BackgroundTransparency = alpha
+
+	local hBar = makeFrame(accent, UDim2.fromOffset(0, 5), UDim2.fromOffset(12, 2), Colors.GreenBright, nil)
+	hBar.BackgroundTransparency = alpha
+
+	local accentScale = Instance.new("UIScale")
+	accentScale.Scale = 0.55 + (i % 4) * 0.12
+	accentScale.Parent = accent
+
+	local tween = TweenService:Create(
+		accent,
+		TweenInfo.new(7 + (i % 5), Enum.EasingStyle.Linear, Enum.EasingDirection.InOut, -1, false, 0),
+		{ Position = UDim2.fromOffset(xPos, BASE_H + 6) }
+	)
+	task.delay(i * 0.25, function()
+		if screenGui.Parent then
+			tween:Play()
+		end
+	end)
+	screenGui.Destroying:Connect(function()
+		tween:Cancel()
+	end)
+end
+
+-- Header & Controls
+local titleLabel = makeLabel(innerFrame, "ToshiroONTop", UDim2.fromOffset(16, 10), UDim2.fromOffset(410, 32), 19, Colors.GreenBright)
+titleLabel.Active = true
+
+local minBtn = makeButton(innerFrame, "−", UDim2.fromOffset(442, 11), UDim2.fromOffset(32, 30), Colors.ButtonBg, Colors.White, 15)
+local closeBtn = makeButton(innerFrame, "×", UDim2.fromOffset(480, 11), UDim2.fromOffset(32, 30), Colors.CloseBg, Colors.White, 15)
+
+-- Content Area
+local contentFrame = makeFrame(innerFrame, UDim2.fromOffset(14, 50), UDim2.fromOffset(504, 364), Colors.White, nil)
+contentFrame.BackgroundTransparency = 1
+
+-- Connected callbacks from your buttons
+local entries = {
+	{
+		Name = "Bao's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://pastefy.app/veJsSTdH/raw", true)
+		end,
+	},
+	{
+		Name = "ToshiroOld's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/WTFayowitty/RayField-2024-2026/refs/heads/main/WTFNewEmotes", false)
+		end,
+	},
+	{
+		Name = "ToshiroNewVersion2.8.4's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/SlaviEx/ToshirO-2.8.4-Version/refs/heads/main/EmoteGui", false)
+		end,
+	},
+	{
+		Name = "Toshiro's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/alwaysfeartosh2/alwaysfeartosh2.0/refs/heads/main/MadeByToshEmoteGui", false)
+		end,
+	},
+	{
+		Name = "ToshiroLyrical's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/WTFayowitty/MadeByToshEmoteGui/refs/heads/main/LyricalEmoteGui", false)
+		end,
+	},
+	{
+		Name = "star-mediumGui's ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/WTFayowitty/star-medium-gui/refs/heads/main/ToshBYRemakeLoadstring", false)
+		end,
+	},
+	{
+		Name = "ToshiroV1 ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/WTFayowitty/RayField-2024-2026/refs/heads/main/ToshiroV1", false)
+		end,
+	},
+	{
+		Name = "SystemBroken ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://rawscripts.net/raw/Ragdoll-Engine-BEST-SCRIPT-WORKING-SystemBroken-7544", false)
+		end,
+	},
+	{
+		Name = "Animation ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/alwaysfeartosh2/alwaysfeartosh2.0/refs/heads/main/AnimationByTosh", false)
+		end,
+	},
+	{
+		Name = "Flashback ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://pastefy.app/Vc0BcKrO/raw", false)
+		end,
+	},
+	{
+		Name = "PLatform ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/alwaysfeartosh2/alwaysfeartosh2.0/refs/heads/main/AnimationByTosh", false)
+		end,
+	},
+	{
+		Name = "EmptyTools ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/WTFayowitty/RayField-2024-2026/refs/heads/main/EmptyTools", false)
+		end,
+	},
+	{
+		Name = "InfiniteYield ☁️🎀",
+		Callback = function()
+			runRemoteUrl("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source", false)
+		end,
+	},
+}
+
+makeLabel(contentFrame, "ToshiroONTop   /   " .. #entries, UDim2.fromOffset(2, 0), UDim2.fromOffset(300, 18), 11, Colors.MutedText)
+
+local listScroll = Instance.new("ScrollingFrame")
+listScroll.Position = UDim2.fromOffset(0, 22)
+listScroll.Size = UDim2.fromOffset(504, 234)
+listScroll.CanvasSize = UDim2.fromOffset(0, 0)
+listScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+listScroll.BackgroundTransparency = 1
+listScroll.BorderSizePixel = 0
+listScroll.ScrollBarThickness = 3
+listScroll.ScrollBarImageColor3 = Colors.GreenBorder
+listScroll.Parent = contentFrame
+
+local executeAllBtn = makeButton(contentFrame, "Execute All", UDim2.fromOffset(0, 266), UDim2.fromOffset(504, 40), Colors.GreenExecute, Colors.Black, 14)
+
+local credit1 = makeLabel(contentFrame, "Toshiro Lyircal", UDim2.fromOffset(0, 316), UDim2.fromOffset(504, 15), 11, Colors.GreenBright, Enum.TextXAlignment.Center)
+local credit2 = makeLabel(contentFrame, "Toshiro Rizzler", UDim2.fromOffset(0, 333), UDim2.fromOffset(504, 15), 10, Colors.MutedText, Enum.TextXAlignment.Center)
+
+-- Build Cards (2 columns)
+local runAllCallbacks = {}
+
+for idx, item in ipairs(entries) do
+	local col = (idx - 1) % 2
+	local row = math.floor((idx - 1) / 2)
+	local card = makeFrame(listScroll, UDim2.fromOffset(col * 256, row * 64), UDim2.fromOffset(248, 58), Colors.DarkCard, 8)
+	card.BackgroundTransparency = 0.2
+
+	makeLabel(card, item.Name, UDim2.fromOffset(10, 5), UDim2.fromOffset(228, 20), 13, Colors.White)
+	local statusLbl = makeLabel(card, "Ready", UDim2.fromOffset(10, 29), UDim2.fromOffset(152, 20), 12, Colors.MutedText)
+	local runBtn = makeButton(card, "Run", UDim2.fromOffset(168, 25), UDim2.fromOffset(70, 26), Colors.GreenButton, Colors.White, 12)
+
+	local busy = false
+	local function trigger()
+		if busy then return end
+		busy = true
+		statusLbl.Text = "Running..."
+		statusLbl.TextColor3 = Colors.GreenBright
+		runBtn.Text = "..."
+
+		task.defer(function()
+			local ok, err = pcall(item.Callback)
+			if not ok then
+				warn(item.Name .. ":", err)
+			end
+			busy = false
+			if not screenGui.Parent then return end
+			statusLbl.Text = ok and "Done" or "Error • Check Output"
+			statusLbl.TextColor3 = ok and Colors.GreenBright or Colors.ErrorText
+			runBtn.Text = "Run"
+		end)
+	end
+
+	runBtn.Activated:Connect(trigger)
+	table.insert(runAllCallbacks, trigger)
+end
+
+executeAllBtn.Activated:Connect(function()
+	for _, fn in ipairs(runAllCallbacks) do
+		task.spawn(fn)
+	end
+end)
+
+-- Responsive Scaling, Dragging, & CLOSE / SHOW UP State
+local isMinimized = false
+local isClosed = false
+
+local function layoutWindow(targetX, targetY)
+	local vp = screenGui.AbsoluteSize
+	uiScale.Scale = math.max(0.01, math.min(1.0, (vp.X - 20) / BASE_W, (vp.Y - 20) / BASE_H))
+
+	local w = BASE_W * uiScale.Scale
+	local h = (isMinimized and MIN_H or BASE_H) * uiScale.Scale
+
+	outerFrame.Position = UDim2.fromOffset(
+		math.clamp(targetX or (vp.X - w) / 2, 8, math.max(8, vp.X - w - 8)),
+		math.clamp(targetY or (vp.Y - h) / 2, 8, math.max(8, vp.Y - h - 8))
+	)
+end
+
+local function setHubOpen(open)
+	isClosed = not open
+	outerFrame.Visible = open
+	showUpBtn.Visible = not open
+	if open then
+		layoutWindow(outerFrame.Position.X.Offset, outerFrame.Position.Y.Offset)
+	end
+end
+
+layoutWindow()
+screenGui:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	layoutWindow()
+end)
+
+minBtn.Activated:Connect(function()
+	isMinimized = not isMinimized
+	outerFrame.Size = UDim2.fromOffset(BASE_W, isMinimized and MIN_H or BASE_H)
+	innerFrame.S
