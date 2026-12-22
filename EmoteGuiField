@@ -350,4 +350,56 @@ end)
 minBtn.Activated:Connect(function()
 	isMinimized = not isMinimized
 	outerFrame.Size = UDim2.fromOffset(BASE_W, isMinimized and MIN_H or BASE_H)
-	innerFrame.S
+	innerFrame.Size = UDim2.fromOffset(BASE_W - 8, (isMinimized and MIN_H or BASE_H) - 8)
+	contentFrame.Visible = not isMinimized
+	minBtn.Text = isMinimized and "+" or "−"
+	layoutWindow(outerFrame.Position.X.Offset, outerFrame.Position.Y.Offset)
+end)
+
+closeBtn.Activated:Connect(function()
+	setHubOpen(false)
+end)
+
+showUpBtn.Activated:Connect(function()
+	setHubOpen(true)
+end)
+
+local toggleConn = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if gameProcessed then return end
+	if input.KeyCode == TOGGLE_KEY then
+		setHubOpen(isClosed)
+	end
+end)
+
+screenGui.Destroying:Connect(function()
+	toggleConn:Disconnect()
+end)
+
+do
+	local activeInput, dragStart, startPos
+	titleLabel.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			activeInput = input
+			dragStart = input.Position
+			startPos = outerFrame.Position
+		end
+	end)
+
+	local moveConn = UserInputService.InputChanged:Connect(function(input)
+		if activeInput and (input == activeInput or (activeInput.UserInputType == Enum.UserInputType.MouseButton1 and input.UserInputType == Enum.UserInputType.MouseMovement)) then
+			local delta = input.Position - dragStart
+			layoutWindow(startPos.X.Offset + delta.X, startPos.Y.Offset + delta.Y)
+		end
+	end)
+
+	local endConn = UserInputService.InputEnded:Connect(function(input)
+		if input == activeInput or input.UserInputType == Enum.UserInputType.MouseButton1 then
+			activeInput = nil
+		end
+	end)
+
+	screenGui.Destroying:Connect(function()
+		moveConn:Disconnect()
+		endConn:Disconnect()
+	end)
+end
