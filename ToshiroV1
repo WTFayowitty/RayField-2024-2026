@@ -1,0 +1,3442 @@
+--[[
+    ╔══════════════════════════════════════════╗
+    ║             Toshiro SCRIPT               ║
+    ║         Premium Universal Script         ║
+    ║                                          ║
+    ║  Key: TOSIROHONTOP                       ║
+    ╚══════════════════════════════════════════╝
+    
+    Loaded via: loadstring(game:HttpGet(URL))()
+]]
+
+-- ═══════════════════════════════════════════════════
+-- SERVICES
+-- ═══════════════════════════════════════════════════
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local TextChatService = game:GetService("TextChatService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterGui = game:GetService("StarterGui")
+local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
+
+local lp = Players.LocalPlayer
+local character = lp.Character or lp.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+local rootPart = character:WaitForChild("HumanoidRootPart")
+
+-- reconnect on respawn
+lp.CharacterAdded:Connect(function(char)
+    -- Clear PhysicsRepRootPart on old rootPart before it gets destroyed
+    pcall(function()
+        if rootPart and typeof(sethiddenproperty) == "function" then
+            sethiddenproperty(rootPart, "PhysicsRepRootPart", nil)
+        end
+    end)
+    character = char
+    humanoid = char:WaitForChild("Humanoid")
+    rootPart = char:WaitForChild("HumanoidRootPart")
+    
+    -- Re-apply Speed Boost on respawn if active
+    if FeatureStates.SpeedBoost then
+        task.spawn(pcall, function()
+            task.wait(0.1)
+            humanoid.WalkSpeed = SpeedMultiplier
+        end)
+    end
+    -- If facebang was active, the Stepped connection will re-call fbActivate()
+    -- on next frame when it detects facebangSetupChar ~= character
+end)
+
+-- ═══════════════════════════════════════════════════
+-- CONFIGURATION
+-- ═══════════════════════════════════════════════════
+local VALID_KEY = "ToshiroONTop"
+local SCRIPT_VERSION = "v1.0"
+local SCRIPT_NAME = "Toshiro V1"
+
+-- globals
+local TargetPlayer = nil
+local FacebangTarget = nil
+local FacebangSpeed = 2.5
+local FacebangDistance = 2.0
+
+-- feature toggle states
+local FeatureStates = {
+    GlitchMoveEnabled = false,
+    GlitchMoveActive = false,
+    FacebangEnabled = false, -- UI toggle arms the keybind
+    Facebang = false,        -- actual active state (keybind activates)
+    ClickToTarget = false,
+    ViewTarget = false,
+    Noclip = false,
+    ClickTeleport = false,
+    InfiniteJump = false,
+    EmoteWhileMoving = false,
+    SpeedBoost = false,
+    ESP = false,
+    Fullbright = false,
+    NoFog = false,
+    ChatSpamActive = false,
+    WordBypass = false,
+    VCBypassActive = false,  -- VC bypass has been activated
+    
+    -- Auto Execute Settings
+    AutoFacebang = false,
+    AutoInfiniteJump = false,
+    AutoSpeedBoost = false,
+    AutoNoclip = false,
+    AutoClickTeleport = false,
+}
+
+local ToggleRegistry = {}
+local CONFIG_FILE = "eternity_config.json"
+
+local Keybinds = {
+    GlitchMove = Enum.KeyCode.G,
+    ClickTeleport = Enum.KeyCode.F,
+    Facebang = Enum.KeyCode.Z,
+}
+
+local function saveSettings()
+    pcall(function()
+        if writefile and typeof(writefile) == "function" then
+            local data = {
+                AutoFacebang = FeatureStates.AutoFacebang,
+                AutoInfiniteJump = FeatureStates.AutoInfiniteJump,
+                AutoSpeedBoost = FeatureStates.AutoSpeedBoost,
+                AutoNoclip = FeatureStates.AutoNoclip,
+                AutoClickTeleport = FeatureStates.AutoClickTeleport,
+                Bind_GlitchMove = Keybinds.GlitchMove.Name,
+                Bind_ClickTeleport = Keybinds.ClickTeleport.Name,
+                Bind_Facebang = Keybinds.Facebang.Name,
+            }
+            local success, content = pcall(function()
+                return game:GetService("HttpService"):JSONEncode(data)
+            end)
+            if success then
+                writefile(CONFIG_FILE, content)
+            end
+        end
+    end)
+end
+
+local function loadSettings()
+    pcall(function()
+        if readfile and typeof(readfile) == "function" then
+            if isfile and typeof(isfile) == "function" and isfile(CONFIG_FILE) then
+                local content = readfile(CONFIG_FILE)
+                local success, data = pcall(function()
+                    return game:GetService("HttpService"):JSONDecode(content)
+                end)
+                if success and typeof(data) == "table" then
+                    FeatureStates.AutoFacebang = data.AutoFacebang or false
+                    FeatureStates.AutoInfiniteJump = data.AutoInfiniteJump or false
+                    FeatureStates.AutoSpeedBoost = data.AutoSpeedBoost or false
+                    FeatureStates.AutoNoclip = data.AutoNoclip or false
+                    FeatureStates.AutoClickTeleport = data.AutoClickTeleport or false
+                    if data.Bind_GlitchMove then pcall(function() Keybinds.GlitchMove = Enum.KeyCode[data.Bind_GlitchMove] end) end
+                    if data.Bind_ClickTeleport then pcall(function() Keybinds.ClickTeleport = Enum.KeyCode[data.Bind_ClickTeleport] end) end
+                    if data.Bind_Facebang then pcall(function() Keybinds.Facebang = Enum.KeyCode[data.Bind_Facebang] end) end
+                end
+            end
+        end
+    end)
+end
+
+local function runAutoExecutes()
+    task.spawn(function()
+        task.wait(0.5)
+        if FeatureStates.AutoFacebang and ToggleRegistry["FacebangEnabled"] then
+            ToggleRegistry["FacebangEnabled"](true)
+        end
+        if FeatureStates.AutoInfiniteJump and ToggleRegistry["InfiniteJump"] then
+            ToggleRegistry["InfiniteJump"](true)
+        end
+        if FeatureStates.AutoSpeedBoost and ToggleRegistry["SpeedBoost"] then
+            ToggleRegistry["SpeedBoost"](true)
+        end
+        if FeatureStates.AutoNoclip and ToggleRegistry["Noclip"] then
+            ToggleRegistry["Noclip"](true)
+        end
+        if FeatureStates.AutoClickTeleport and ToggleRegistry["ClickTeleport"] then
+            ToggleRegistry["ClickTeleport"](true)
+        end
+    end)
+end
+
+loadSettings()
+
+local SpeedMultiplier = 32
+local ChatSpamMessage = ""
+local ChatSpamDelay = 1.0
+local OriginalAmbient = Lighting.Ambient
+local OriginalFogEnd = Lighting.FogEnd
+local OriginalBrightness = Lighting.Brightness
+local OriginalShadows = Lighting.GlobalShadows
+local OriginalDiffuse = Lighting.EnvironmentDiffuseScale
+local OriginalSpecular = Lighting.EnvironmentSpecularScale
+
+-- ═══════════════════════════════════════════════════
+-- COLOR PALETTE (Dark Glassmorphism)
+-- ═══════════════════════════════════════════════════
+local C = {
+    bg              = Color3.fromRGB(8, 8, 8),
+    bgCard          = Color3.fromRGB(14, 14, 14),
+    surface         = Color3.fromRGB(20, 20, 20),
+    surfaceHover    = Color3.fromRGB(28, 28, 28),
+    input           = Color3.fromRGB(24, 24, 24),
+    accent          = Color3.fromRGB(245, 190, 75),
+    accentDim       = Color3.fromRGB(180, 140, 50),
+    accentGlow      = Color3.fromRGB(245, 190, 75),
+    danger          = Color3.fromRGB(230, 70, 70),
+    dangerDim       = Color3.fromRGB(160, 50, 50),
+    success         = Color3.fromRGB(80, 220, 140),
+    warning         = Color3.fromRGB(240, 180, 60),
+    text            = Color3.fromRGB(220, 220, 228),
+    textMuted       = Color3.fromRGB(100, 100, 115),
+    textDim         = Color3.fromRGB(60, 60, 72),
+    white           = Color3.fromRGB(245, 245, 250),
+    black           = Color3.fromRGB(6, 6, 8),
+    toggleOn        = Color3.fromRGB(245, 190, 75),
+    toggleOff       = Color3.fromRGB(50, 50, 60),
+    toggleKnob      = Color3.fromRGB(240, 240, 245),
+    divider         = Color3.fromRGB(35, 35, 45),
+    sidebarBg       = Color3.fromRGB(12, 12, 16),
+    sidebarIcon     = Color3.fromRGB(80, 80, 95),
+    sidebarActive   = Color3.fromRGB(245, 190, 75),
+    statsBg         = Color3.fromRGB(18, 18, 24),
+}
+
+-- ═══════════════════════════════════════════════════
+-- UTILITY FUNCTIONS
+-- ═══════════════════════════════════════════════════
+local function tween(obj, props, dur, style, dir)
+    if not obj or not obj.Parent then return end
+    local info = TweenInfo.new(dur or 0.3, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out)
+    TweenService:Create(obj, info, props):Play()
+end
+
+local function tweenWait(obj, props, dur, style, dir)
+    if not obj or not obj.Parent then return end
+    local info = TweenInfo.new(dur or 0.3, style or Enum.EasingStyle.Quint, dir or Enum.EasingDirection.Out)
+    local tw = TweenService:Create(obj, info, props)
+    tw:Play()
+    tw.Completed:Wait()
+end
+
+local function corner(parent, radius)
+    local c = Instance.new("UICorner", parent)
+    c.CornerRadius = UDim.new(0, radius or 8)
+    return c
+end
+
+local function stroke(parent, color, thickness, transparency)
+    local s = Instance.new("UIStroke", parent)
+    s.Color = color or C.accent
+    s.Thickness = thickness or 1
+    s.Transparency = transparency or 0.6
+    return s
+end
+
+local function padding(parent, t, b, l, r)
+    local p = Instance.new("UIPadding", parent)
+    p.PaddingTop = UDim.new(0, t or 0)
+    p.PaddingBottom = UDim.new(0, b or 0)
+    p.PaddingLeft = UDim.new(0, l or 0)
+    p.PaddingRight = UDim.new(0, r or 0)
+    return p
+end
+
+local function gradient(parent, c1, c2, rotation)
+    local g = Instance.new("UIGradient", parent)
+    g.Color = ColorSequence.new(c1, c2)
+    g.Rotation = rotation or 90
+    return g
+end
+
+local bypassSeperater = "\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\152\243\160\128\149\243\160\128\150\243\160\128\151\243\160\128\151"
+
+local function filterString(text)
+    text = string.gsub(text, "[%p]+", "")
+    local function filterWord(word)
+        local iterationCount = 0
+        for i = 1, #word do
+            if (i % 2 == 0) then
+                i = i + iterationCount
+                local a = string.sub(word, 0, i)
+                local b = string.sub(word, i + 1, -1)
+                word = a .. bypassSeperater .. b
+                iterationCount = iterationCount + #bypassSeperater
+            end
+        end
+        return word
+    end
+    text = string.split(text, " ")
+    for i = 1, #text do
+        text[i] = filterWord(text[i])
+    end
+    return table.concat(text, " ")
+end
+
+local function sendChat(msg)
+    if FeatureStates.WordBypass then
+        msg = filterString(msg)
+    end
+    task.spawn(function()
+        pcall(function()
+            if TextChatService.ChatVersion == Enum.ChatVersion.TextChatService then
+                local channel = TextChatService.TextChannels:FindFirstChild("RBXGeneral")
+                if channel then channel:SendAsync(msg) end
+            else
+                ReplicatedStorage.DefaultChatSystemChatEvents.SayMessageRequest:FireServer(msg, "All")
+            end
+        end)
+    end)
+end
+
+local function getTimeGreeting()
+    local hour = tonumber(os.date("%H"))
+    if hour < 12 then return "Good morning"
+    elseif hour < 17 then return "Good afternoon"
+    elseif hour < 21 then return "Good evening"
+    else return "Good night" end
+end
+
+local function getExecutorName()
+    local name = "Unknown"
+    pcall(function()
+        if identifyexecutor then
+            name = identifyexecutor()
+        elseif getexecutorname then
+            name = getexecutorname()
+        end
+    end)
+    return name
+end
+
+local function getAccountAge()
+    local days = lp.AccountAge
+    if days >= 365 then
+        return math.floor(days / 365) .. " Years"
+    elseif days >= 30 then
+        return math.floor(days / 30) .. " Months"
+    else
+        return days .. " Days"
+    end
+end
+
+-- ═══════════════════════════════════════════════════
+-- SCREEN GUI
+-- ═══════════════════════════════════════════════════
+-- cleanup any existing Toshiro gui
+pcall(function()
+    local existing = lp.PlayerGui:FindFirstChild("ToshiroV1")
+    if existing then existing:Destroy() end
+end)
+
+local sg = Instance.new("ScreenGui")
+sg.Name = "Toshiro"
+
+-- ═══════════════════════════════════════════════════
+-- ASSET LOADER (Audios & Images)
+-- ═══════════════════════════════════════════════════
+local getasset = getcustomasset or getsynasset
+local repoBase = "https://raw.githubusercontent.com/hor1zxn/ZenV1/main/audios/"
+
+local function getAssetUrl(fileName)
+    if getasset and isfile and readfile and writefile then
+        local filePath = "ToshiroV1_Media/" .. fileName
+        if not isfolder("ToshiroV1_Media") then makefolder("ToshiroV1_Media") end
+        if not isfile(filePath) then
+            pcall(function()
+                local data = game:HttpGet(repoBase .. fileName)
+                -- Only write if we actually got real bytes, avoiding 404 text being saved as corrupted audio
+                if data and string.len(data) > 100 and not string.find(data, "404: Not Found") then
+                    writefile(filePath, data)
+                end
+            end)
+        end
+        if isfile(filePath) then
+            return getasset(filePath)
+        end
+    end
+    -- Fallback
+    return repoBase .. fileName
+end
+
+local VerifySound = Instance.new("Sound")
+VerifySound.SoundId = getAssetUrl("VerifyScreenSound.mp3")
+VerifySound.Volume = 1
+VerifySound.Parent = sg
+
+local MainMusic = Instance.new("Sound")
+MainMusic.SoundId = getAssetUrl("MainScriptMusic.mp3")
+MainMusic.Volume = 0.5
+MainMusic.Looped = true
+MainMusic.Parent = sg
+
+local HoverSound = Instance.new("Sound")
+HoverSound.SoundId = getAssetUrl("hover.mp3")
+HoverSound.Volume = 0.8
+HoverSound.Parent = sg
+
+local LogoAssetUrl = getAssetUrl("logo.png")
+sg.ResetOnSpawn = false
+sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+-- executor compatibility: try gethui > CoreGui > PlayerGui
+local guiParent
+pcall(function()
+    if gethui then
+        guiParent = gethui()
+    elseif syn and syn.protect_gui then
+        syn.protect_gui(sg)
+        guiParent = game:GetService("CoreGui")
+    end
+end)
+sg.Parent = guiParent or lp:WaitForChild("PlayerGui")
+
+-- ═══════════════════════════════════════════════════
+-- KEY SYSTEM GUI
+-- ═══════════════════════════════════════════════════
+local keyOverlay = Instance.new("Frame", sg)
+keyOverlay.Name = "KeyOverlay"
+keyOverlay.Size = UDim2.new(1, 0, 1, 0)
+keyOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+keyOverlay.BackgroundTransparency = 1
+keyOverlay.BorderSizePixel = 0
+keyOverlay.ZIndex = 100
+
+-- key card
+local keyCard = Instance.new("Frame", keyOverlay)
+keyCard.Name = "KeyCard"
+keyCard.Size = UDim2.new(0, 380, 0, 330)
+keyCard.Position = UDim2.new(0.5, -190, 0.5, -165)
+keyCard.BackgroundColor3 = C.bgCard
+keyCard.BorderSizePixel = 0
+keyCard.BackgroundTransparency = 0
+keyCard.ClipsDescendants = true
+keyCard.ZIndex = 101
+corner(keyCard, 16)
+local keyCardStroke = stroke(keyCard, C.accent, 1.2, 0.5)
+keyCardStroke.ZIndex = 101
+
+local keyScale = Instance.new("UIScale", keyCard)
+keyScale.Scale = 0
+
+-- Intro Animation
+tween(keyScale, {Scale = 1}, 0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+-- key card inner gradient overlay
+local keyCardGrad = Instance.new("Frame", keyCard)
+keyCardGrad.Name = "GradOverlay"
+keyCardGrad.Size = UDim2.new(1, 0, 0, 100)
+keyCardGrad.Position = UDim2.new(0, 0, 0, 0)
+keyCardGrad.BackgroundColor3 = C.accent
+keyCardGrad.BackgroundTransparency = 0.92
+keyCardGrad.BorderSizePixel = 0
+keyCardGrad.ZIndex = 101
+corner(keyCardGrad, 16)
+
+-- toshiro branding on key card
+local keyBrand = Instance.new("ImageLabel", keyCard)
+keyBrand.Size = UDim2.new(0, 180, 0, 50)
+keyBrand.Position = UDim2.new(0.5, -90, 0, 26)
+keyBrand.Image = LogoAssetUrl
+keyBrand.BackgroundTransparency = 1
+keyBrand.ScaleType = Enum.ScaleType.Fit
+keyBrand.ZIndex = 102
+
+-- decorative accent line under logo
+local keyAccentLine = Instance.new("Frame", keyCard)
+keyAccentLine.Size = UDim2.new(0, 50, 0, 2)
+keyAccentLine.Position = UDim2.new(0.5, -25, 0, 80)
+keyAccentLine.BackgroundColor3 = Color3.fromRGB(245, 190, 75)
+keyAccentLine.BackgroundTransparency = 0.2
+keyAccentLine.BorderSizePixel = 0
+keyAccentLine.ZIndex = 102
+corner(keyAccentLine, 1)
+gradient(keyAccentLine, Color3.fromRGB(245, 190, 75), C.accent, 0)
+
+-- subtitle (removed as requested)
+local keySub = Instance.new("TextLabel", keyCard)
+keySub.Visible = false
+
+-- key input section
+local keyInputLabel = Instance.new("TextLabel", keyCard)
+keyInputLabel.Size = UDim2.new(0.8, 0, 0, 16)
+keyInputLabel.Position = UDim2.new(0.1, 0, 0, 120)
+keyInputLabel.Text = "A C C E S S   K E Y"
+keyInputLabel.Font = Enum.Font.GothamBold
+keyInputLabel.TextSize = 10
+keyInputLabel.TextColor3 = Color3.fromRGB(245, 190, 75)
+keyInputLabel.TextXAlignment = Enum.TextXAlignment.Left
+keyInputLabel.BackgroundTransparency = 1
+keyInputLabel.ZIndex = 102
+
+local keyInput = Instance.new("TextBox", keyCard)
+keyInput.Size = UDim2.new(0.8, 0, 0, 44)
+keyInput.Position = UDim2.new(0.1, 0, 0, 140)
+keyInput.PlaceholderText = "Enter key here..."
+keyInput.PlaceholderColor3 = C.textDim
+keyInput.Text = ""
+keyInput.Font = Enum.Font.Gotham
+keyInput.TextSize = 13
+keyInput.TextColor3 = C.white
+keyInput.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+keyInput.BorderSizePixel = 0
+keyInput.ClearTextOnFocus = false
+keyInput.ZIndex = 102
+corner(keyInput, 6)
+local keyInputStroke = stroke(keyInput, Color3.fromRGB(245, 190, 75), 1, 0.7)
+keyInputStroke.ZIndex = 102
+padding(keyInput, 0, 0, 14, 14)
+
+-- close script button
+local keyCloseBtn = Instance.new("TextButton", keyCard)
+keyCloseBtn.Size = UDim2.new(1, 0, 0, 20)
+keyCloseBtn.Position = UDim2.new(0, 0, 0, 300)
+keyCloseBtn.Text = "C L O S E   S C R I P T"
+keyCloseBtn.Font = Enum.Font.Gotham
+keyCloseBtn.TextSize = 10
+keyCloseBtn.TextColor3 = C.textMuted
+keyCloseBtn.BackgroundTransparency = 1
+keyCloseBtn.ZIndex = 102
+
+keyCloseBtn.MouseEnter:Connect(function()
+    tween(keyCloseBtn, {TextColor3 = C.danger}, 0.2)
+end)
+keyCloseBtn.MouseLeave:Connect(function()
+    tween(keyCloseBtn, {TextColor3 = C.textMuted}, 0.2)
+end)
+keyCloseBtn.MouseButton1Click:Connect(function()
+    sg:Destroy()
+end)
+
+-- footer text
+local keyFooter = Instance.new("TextLabel", keyCard)
+keyFooter.Size = UDim2.new(1, 0, 0, 20)
+keyFooter.Position = UDim2.new(0, 0, 0, 325)
+keyFooter.Text = "ToshiroV1 • Premium Universal Script"
+keyFooter.Font = Enum.Font.Gotham
+keyFooter.TextSize = 10
+keyFooter.TextColor3 = C.textDim
+keyFooter.BackgroundTransparency = 1
+keyFooter.ZIndex = 102
+
+-- verify button
+local keyBtn = Instance.new("TextButton", keyCard)
+keyBtn.Size = UDim2.new(0.8, 0, 0, 44)
+keyBtn.Position = UDim2.new(0.1, 0, 0, 200)
+keyBtn.Text = "V E R I F Y   K E Y"
+keyBtn.Font = Enum.Font.GothamBold
+keyBtn.TextSize = 12
+keyBtn.TextColor3 = Color3.fromRGB(245, 190, 75)
+keyBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+keyBtn.BorderSizePixel = 0
+keyBtn.AutoButtonColor = false
+keyBtn.ZIndex = 102
+corner(keyBtn, 6)
+local keyBtnStroke = stroke(keyBtn, Color3.fromRGB(245, 190, 75), 1, 0.5)
+
+keyBtn.MouseEnter:Connect(function()
+    tween(keyBtn, {BackgroundColor3 = Color3.fromRGB(245, 190, 75)}, 0.3, Enum.EasingStyle.Quint)
+    tween(keyBtn, {TextColor3 = Color3.fromRGB(15, 15, 20)}, 0.3, Enum.EasingStyle.Quint)
+end)
+keyBtn.MouseLeave:Connect(function()
+    tween(keyBtn, {BackgroundColor3 = Color3.fromRGB(18, 18, 22)}, 0.4, Enum.EasingStyle.Quint)
+    tween(keyBtn, {TextColor3 = Color3.fromRGB(245, 190, 75)}, 0.4, Enum.EasingStyle.Quint)
+end)
+
+-- status label for key
+local keyStatus = Instance.new("TextLabel", keyCard)
+keyStatus.Size = UDim2.new(0.8, 0, 0, 20)
+keyStatus.Position = UDim2.new(0.1, 0, 0, 254)
+keyStatus.Text = ""
+keyStatus.Font = Enum.Font.Gotham
+keyStatus.TextSize = 11
+keyStatus.TextColor3 = C.danger
+keyStatus.BackgroundTransparency = 1
+keyStatus.ZIndex = 102
+
+-- ═══════════════════════════════════════════════════
+-- KEY CARD ENTRANCE ANIMATION
+-- ═══════════════════════════════════════════════════
+keyCard.BackgroundTransparency = 1
+keyBrand.ImageTransparency = 1
+keySub.TextTransparency = 1
+keyInputLabel.TextTransparency = 1
+keyInput.BackgroundTransparency = 1
+keyInput.TextTransparency = 1
+keyBtn.BackgroundTransparency = 1
+keyBtn.TextTransparency = 1
+keyStatus.TextTransparency = 1
+keyFooter.TextTransparency = 1
+keyCardGrad.BackgroundTransparency = 1
+keyOverlay.BackgroundTransparency = 1
+keyAccentLine.BackgroundTransparency = 1
+keyCloseBtn.TextTransparency = 1
+
+-- start position (slide up)
+keyCard.Position = UDim2.new(0.5, -190, 0.5, -100)
+
+task.spawn(function()
+    task.wait(0.1)
+    tween(keyOverlay, {BackgroundTransparency = 1}, 0.4)
+    task.wait(0.15)
+    
+    pcall(function() VerifySound:Play() end)
+    
+    -- slide card in + fade
+    tween(keyCard, {BackgroundTransparency = 0, Position = UDim2.new(0.5, -190, 0.5, -175)}, 0.5, Enum.EasingStyle.Back)
+    tween(keyCardGrad, {BackgroundTransparency = 0.92}, 0.5)
+    task.wait(0.25)
+    
+    -- fade in logo
+    tween(keyBrand, {ImageTransparency = 0}, 0.4)
+    task.wait(0.12)
+    -- reveal accent line with width expansion
+    keyAccentLine.Size = UDim2.new(0, 0, 0, 2)
+    keyAccentLine.BackgroundTransparency = 0.2
+    tween(keyAccentLine, {Size = UDim2.new(0, 50, 0, 2)}, 0.5, Enum.EasingStyle.Quint)
+    task.wait(0.12)
+    tween(keySub, {TextTransparency = 0}, 0.3)
+    task.wait(0.12)
+    tween(keyInputLabel, {TextTransparency = 0}, 0.3)
+    tween(keyInput, {BackgroundTransparency = 0, TextTransparency = 0}, 0.3)
+    task.wait(0.1)
+    tween(keyBtn, {BackgroundTransparency = 0, TextTransparency = 0}, 0.3)
+    task.wait(0.1)
+    tween(keyFooter, {TextTransparency = 0}, 0.3)
+    tween(keyCloseBtn, {TextTransparency = 0}, 0.3)
+    
+    -- sleek continuous animation for branding
+    task.spawn(function()
+        while keyCard.Parent do
+            -- float logo up
+            tween(keyBrand, {Position = UDim2.new(0.5, -90, 0, 22)}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            tween(keyCardGrad, {BackgroundTransparency = 0.8}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            -- pulse border glow warm
+            tween(keyCardStroke, {Transparency = 0.15, Color = Color3.fromRGB(245, 190, 75)}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            -- expand accent line
+            tween(keyAccentLine, {Size = UDim2.new(0, 80, 0, 2), BackgroundTransparency = 0.05}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            task.wait(2)
+            -- float logo down
+            tween(keyBrand, {Position = UDim2.new(0.5, -90, 0, 26)}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            tween(keyCardGrad, {BackgroundTransparency = 0.95}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            -- pulse border glow cool
+            tween(keyCardStroke, {Transparency = 0.5, Color = C.accent}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            -- contract accent line
+            tween(keyAccentLine, {Size = UDim2.new(0, 50, 0, 2), BackgroundTransparency = 0.2}, 2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut)
+            task.wait(2)
+        end
+    end)
+end)
+
+-- ═══════════════════════════════════════════════════
+-- MAIN GUI (hidden until key verified)
+-- ═══════════════════════════════════════════════════
+local mainFrame = Instance.new("Frame", sg)
+mainFrame.Name = "MainGUI"
+mainFrame.Size = UDim2.new(0, 460, 0, 480)
+mainFrame.Position = UDim2.new(0, 20, 0, 20)
+mainFrame.BackgroundColor3 = C.bg
+mainFrame.BorderSizePixel = 0
+mainFrame.Visible = false
+mainFrame.Active = true
+mainFrame.ClipsDescendants = true
+corner(mainFrame, 14)
+local mainStroke = stroke(mainFrame, C.accent, 1, 0.5)
+
+-- ═══════════════════════════════════════════════════
+-- MAIN GUI TITLE BAR (minimize / close)
+-- ═══════════════════════════════════════════════════
+local titleBar = Instance.new("Frame", mainFrame)
+titleBar.Name = "TitleBar"
+titleBar.Size = UDim2.new(1, 0, 0, 28)
+titleBar.Position = UDim2.new(0, 0, 0, 0)
+titleBar.BackgroundColor3 = C.bgCard
+titleBar.BorderSizePixel = 0
+titleBar.ZIndex = 10
+corner(titleBar, 0)
+
+-- title bar corner mask
+local titleMask = Instance.new("Frame", titleBar)
+titleMask.Size = UDim2.new(1, 0, 0, 10)
+titleMask.Position = UDim2.new(0, 0, 1, -10)
+titleMask.BackgroundColor3 = C.bgCard
+titleMask.BorderSizePixel = 0
+titleMask.ZIndex = 10
+
+local titleLogo = Instance.new("ImageLabel", titleBar)
+titleLogo.Size = UDim2.new(0, 60, 0, 16)
+titleLogo.Position = UDim2.new(0, 12, 0.5, -8)
+titleLogo.Image = LogoAssetUrl
+titleLogo.BackgroundTransparency = 1
+titleLogo.ScaleType = Enum.ScaleType.Fit
+titleLogo.ZIndex = 11
+
+-- minimize button
+local miniBtn = Instance.new("TextButton", titleBar)
+miniBtn.Size = UDim2.new(0, 12, 0, 12)
+miniBtn.Position = UDim2.new(1, -38, 0.5, -6)
+miniBtn.Text = ""
+miniBtn.BackgroundColor3 = Color3.fromRGB(255, 189, 46) -- Mac Yellow
+miniBtn.BorderSizePixel = 0
+miniBtn.AutoButtonColor = false
+miniBtn.ZIndex = 11
+corner(miniBtn, 12)
+
+miniBtn.MouseEnter:Connect(function()
+    tween(miniBtn, {BackgroundColor3 = Color3.fromRGB(255, 209, 86)}, 0.15)
+end)
+miniBtn.MouseLeave:Connect(function()
+    tween(miniBtn, {BackgroundColor3 = Color3.fromRGB(255, 189, 46)}, 0.15)
+end)
+
+local isMinimized = false
+miniBtn.MouseButton1Click:Connect(function()
+    isMinimized = not isMinimized
+    if isMinimized then
+        tween(mainFrame, {Size = UDim2.new(0, 460, 0, 28)}, 0.3, Enum.EasingStyle.Quint)
+    else
+        tween(mainFrame, {Size = UDim2.new(0, 460, 0, 480)}, 0.3, Enum.EasingStyle.Quint)
+    end
+end)
+
+-- close button
+local closeBtn = Instance.new("TextButton", titleBar)
+closeBtn.Size = UDim2.new(0, 12, 0, 12)
+closeBtn.Position = UDim2.new(1, -20, 0.5, -6)
+closeBtn.Text = ""
+closeBtn.BackgroundColor3 = Color3.fromRGB(255, 89, 89) -- Mac Red
+closeBtn.BorderSizePixel = 0
+closeBtn.AutoButtonColor = false
+closeBtn.ZIndex = 11
+corner(closeBtn, 12)
+
+closeBtn.MouseEnter:Connect(function()
+    tween(closeBtn, {BackgroundColor3 = Color3.fromRGB(255, 109, 109)}, 0.15)
+end)
+closeBtn.MouseLeave:Connect(function()
+    tween(closeBtn, {BackgroundColor3 = Color3.fromRGB(255, 89, 89)}, 0.15)
+end)
+closeBtn.MouseButton1Click:Connect(function()
+    mainFrame.Visible = false
+end)
+
+-- make main frame draggable
+local dragging, dragInput, dragStart, startPos
+
+mainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = mainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+mainFrame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- SIDEBAR (left side tabs)
+-- ═══════════════════════════════════════════════════
+local sidebar = Instance.new("Frame", mainFrame)
+sidebar.Name = "Sidebar"
+sidebar.Size = UDim2.new(0, 110, 1, -28)
+sidebar.Position = UDim2.new(0, 0, 0, 28)
+sidebar.BackgroundColor3 = C.sidebarBg
+sidebar.BorderSizePixel = 0
+corner(sidebar, 0)
+
+-- sidebar mask for bottom corners
+local sidebarMask = Instance.new("Frame", sidebar)
+sidebarMask.Size = UDim2.new(1, 0, 0, 16)
+sidebarMask.Position = UDim2.new(0, 0, 1, -16)
+sidebarMask.BackgroundColor3 = C.sidebarBg
+sidebarMask.BorderSizePixel = 0
+
+local sidebarLayout = Instance.new("UIListLayout", sidebar)
+sidebarLayout.FillDirection = Enum.FillDirection.Vertical
+sidebarLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+sidebarLayout.SortOrder = Enum.SortOrder.LayoutOrder
+sidebarLayout.Padding = UDim.new(0, 6)
+padding(sidebar, 12, 10, 0, 0)
+
+local sidebarPages = {}
+local currentPage = "home"
+
+local sidebarIcons = {
+    {id = "home",     text = "HOME",       order = 1},
+    {id = "vcbypass", text = "VC BYPASS",  order = 2},
+    {id = "features", text = "MOVEMENT",   order = 3},
+    {id = "combat",   text = "BANGS",      order = 4},
+    {id = "target",   text = "TARGET",     order = 5},
+    {id = "visual",   text = "VISUAL",     order = 6},
+    {id = "chat",     text = "CHAT SPAM",  order = 7},
+    {id = "settings", text = "SETTINGS",   order = 8},
+}
+
+local sidebarButtons = {}
+
+for _, data in ipairs(sidebarIcons) do
+    local btn = Instance.new("TextButton", sidebar)
+    btn.Name = "SB_" .. data.id
+    btn.Size = UDim2.new(1, -16, 0, 30)
+    btn.Text = "  " .. data.text
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 10
+    btn.TextXAlignment = Enum.TextXAlignment.Left
+    btn.TextColor3 = C.sidebarIcon
+    btn.BackgroundColor3 = C.sidebarBg
+    btn.BackgroundTransparency = 1
+    btn.BorderSizePixel = 0
+    btn.AutoButtonColor = false
+    btn.LayoutOrder = data.order
+    corner(btn, 6)
+
+    if data.id == "home" then
+        btn.TextColor3 = C.accent
+    end
+
+    local underline = Instance.new("Frame", btn)
+    underline.Size = UDim2.new(0, 0, 0, 2)
+    underline.Position = UDim2.new(0, 8, 1, -2)
+    underline.BackgroundColor3 = C.accent
+    underline.BorderSizePixel = 0
+    underline.BackgroundTransparency = 0.2
+    corner(underline, 1)
+
+    btn.MouseEnter:Connect(function()
+        pcall(function() HoverSound:Play() end)
+        if currentPage ~= data.id then
+            tween(btn, {BackgroundTransparency = 0.85, BackgroundColor3 = C.surfaceHover, TextColor3 = C.white}, 0.2)
+        end
+        tween(underline, {Size = UDim2.new(1, -16, 0, 2)}, 0.2, Enum.EasingStyle.Quint)
+    end)
+    btn.MouseLeave:Connect(function()
+        if currentPage ~= data.id then
+            tween(btn, {BackgroundTransparency = 1, TextColor3 = C.sidebarIcon}, 0.2)
+        end
+        tween(underline, {Size = UDim2.new(0, 0, 0, 2)}, 0.2, Enum.EasingStyle.Quint)
+    end)
+
+    sidebarButtons[data.id] = btn
+end
+
+-- Add Volume Slider to Sidebar
+local volumeFrame = Instance.new("Frame", sidebar)
+volumeFrame.Size = UDim2.new(1, -16, 0, 40)
+volumeFrame.BackgroundTransparency = 1
+volumeFrame.LayoutOrder = 100
+
+local muteBtn = Instance.new("TextButton", volumeFrame)
+muteBtn.Size = UDim2.new(0, 20, 0, 20)
+muteBtn.Position = UDim2.new(0, 0, 0.5, -10)
+muteBtn.Text = "🔊"
+muteBtn.Font = Enum.Font.Gotham
+muteBtn.TextSize = 12
+muteBtn.BackgroundTransparency = 1
+
+local volTrack = Instance.new("Frame", volumeFrame)
+volTrack.Size = UDim2.new(1, -30, 0, 4)
+volTrack.Position = UDim2.new(0, 26, 0.5, -2)
+volTrack.BackgroundColor3 = C.toggleOff
+volTrack.BorderSizePixel = 0
+corner(volTrack, 2)
+
+local volFill = Instance.new("Frame", volTrack)
+volFill.Size = UDim2.new(0.5, 0, 1, 0)
+volFill.BackgroundColor3 = C.accent
+volFill.BorderSizePixel = 0
+corner(volFill, 2)
+
+local volKnob = Instance.new("Frame", volFill)
+volKnob.Size = UDim2.new(0, 10, 0, 10)
+volKnob.Position = UDim2.new(1, -5, 0.5, -5)
+volKnob.BackgroundColor3 = C.white
+volKnob.BorderSizePixel = 0
+corner(volKnob, 5)
+
+local volDragBtn = Instance.new("TextButton", volTrack)
+volDragBtn.Size = UDim2.new(1, 0, 1, 16)
+volDragBtn.Position = UDim2.new(0, 0, 0.5, -8)
+volDragBtn.BackgroundTransparency = 1
+volDragBtn.Text = ""
+
+local isMuted = false
+local previousVolume = 0.5
+
+local function updateVolume(pos)
+    volFill.Size = UDim2.new(pos, 0, 1, 0)
+    if isMuted and pos > 0 then
+        isMuted = false
+        muteBtn.Text = "🔊"
+    end
+    MainMusic.Volume = pos
+    if pos == 0 then
+        muteBtn.Text = "🔇"
+    elseif pos < 0.4 then
+        muteBtn.Text = "🔉"
+    else
+        muteBtn.Text = "🔊"
+    end
+end
+
+local volDragging = false
+volDragBtn.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        volDragging = true
+        local pos = math.clamp((input.Position.X - volTrack.AbsolutePosition.X) / volTrack.AbsoluteSize.X, 0, 1)
+        updateVolume(pos)
+    end
+end)
+game:GetService("UserInputService").InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        volDragging = false
+    end
+end)
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if volDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local pos = math.clamp((input.Position.X - volTrack.AbsolutePosition.X) / volTrack.AbsoluteSize.X, 0, 1)
+        updateVolume(pos)
+    end
+end)
+
+muteBtn.MouseButton1Click:Connect(function()
+    isMuted = not isMuted
+    if isMuted then
+        previousVolume = MainMusic.Volume
+        updateVolume(0)
+    else
+        updateVolume(previousVolume > 0 and previousVolume or 0.5)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- CONTENT AREA (right of sidebar)
+-- ═══════════════════════════════════════════════════
+local contentArea = Instance.new("Frame", mainFrame)
+contentArea.Name = "ContentArea"
+contentArea.Size = UDim2.new(1, -110, 1, -28)
+contentArea.Position = UDim2.new(0, 110, 0, 28)
+contentArea.BackgroundTransparency = 1
+contentArea.ClipsDescendants = true
+
+-- ═══════════════════════════════════════════════════
+-- HEADER (player info banner)
+-- ═══════════════════════════════════════════════════
+local headerFrame = Instance.new("Frame", contentArea)
+headerFrame.Name = "Header"
+headerFrame.Size = UDim2.new(1, 0, 0, 80)
+headerFrame.Position = UDim2.new(0, 0, 0, 0)
+headerFrame.BackgroundColor3 = C.bgCard
+headerFrame.BorderSizePixel = 0
+corner(headerFrame, 0)
+
+-- avatar thumbnail
+local avatarFrame = Instance.new("ImageLabel", headerFrame)
+avatarFrame.Name = "Avatar"
+avatarFrame.Size = UDim2.new(0, 50, 0, 50)
+avatarFrame.Position = UDim2.new(0, 16, 0.5, -25)
+avatarFrame.BackgroundColor3 = C.surface
+avatarFrame.BorderSizePixel = 0
+avatarFrame.Image = ""
+corner(avatarFrame, 25)
+stroke(avatarFrame, C.accent, 2, 0.4)
+
+pcall(function()
+    avatarFrame.Image = Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+end)
+
+-- greeting text
+local greetLabel = Instance.new("TextLabel", headerFrame)
+greetLabel.Size = UDim2.new(1, -90, 0, 22)
+greetLabel.Position = UDim2.new(0, 76, 0, 12)
+greetLabel.RichText = true
+greetLabel.Text = '<b>' .. getTimeGreeting() .. ', ' .. lp.DisplayName .. '!</b>'
+greetLabel.Font = Enum.Font.GothamBold
+greetLabel.TextSize = 14
+greetLabel.TextColor3 = C.white
+greetLabel.TextXAlignment = Enum.TextXAlignment.Left
+greetLabel.BackgroundTransparency = 1
+
+-- account info
+local infoLabel = Instance.new("TextLabel", headerFrame)
+infoLabel.Size = UDim2.new(1, -90, 0, 14)
+infoLabel.Position = UDim2.new(0, 76, 0, 34)
+infoLabel.Text = "Account ID: " .. tostring(lp.UserId) .. "  |  Account Age: " .. getAccountAge()
+infoLabel.Font = Enum.Font.Gotham
+infoLabel.TextSize = 10
+infoLabel.TextColor3 = C.textMuted
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.BackgroundTransparency = 1
+
+-- time display
+local timeLabel = Instance.new("TextLabel", headerFrame)
+timeLabel.Size = UDim2.new(1, -90, 0, 14)
+timeLabel.Position = UDim2.new(0, 76, 0, 50)
+timeLabel.Text = os.date("%I:%M %p | %B %dth, %Y")
+timeLabel.Font = Enum.Font.Gotham
+timeLabel.TextSize = 10
+timeLabel.TextColor3 = C.accentDim
+timeLabel.TextXAlignment = Enum.TextXAlignment.Left
+timeLabel.BackgroundTransparency = 1
+
+-- ═══════════════════════════════════════════════════
+-- STATS BAR (FPS / Ping / Executor)
+-- ═══════════════════════════════════════════════════
+local statsBar = Instance.new("Frame", contentArea)
+statsBar.Name = "StatsBar"
+statsBar.Size = UDim2.new(1, -16, 0, 44)
+statsBar.Position = UDim2.new(0, 8, 0, 88)
+statsBar.BackgroundColor3 = C.statsBg
+statsBar.BorderSizePixel = 0
+corner(statsBar, 10)
+stroke(statsBar, C.divider, 1, 0.5)
+
+local statsLayout = Instance.new("UIListLayout", statsBar)
+statsLayout.FillDirection = Enum.FillDirection.Horizontal
+statsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Left
+statsLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+statsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+statsLayout.Padding = UDim.new(0, 0)
+
+local function createStatBlock(name, labelText, valueText, order, wide)
+    local block = Instance.new("Frame", statsBar)
+    block.Name = name
+    block.Size = UDim2.new(0, wide and 130 or 85, 1, 0)
+    block.BackgroundTransparency = 1
+    block.LayoutOrder = order
+
+    local lbl = Instance.new("TextLabel", block)
+    lbl.Name = "Label"
+    lbl.Size = UDim2.new(1, 0, 0, 12)
+    lbl.Position = UDim2.new(0, 12, 0, 6)
+    lbl.Text = labelText
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 8
+    lbl.TextColor3 = C.textMuted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+
+    local val = Instance.new("TextLabel", block)
+    val.Name = "Value"
+    val.Size = UDim2.new(1, 0, 0, 18)
+    val.Position = UDim2.new(0, 12, 0, 18)
+    val.Text = valueText
+    val.Font = Enum.Font.GothamBold
+    val.TextSize = 16
+    val.TextColor3 = C.white
+    val.TextXAlignment = Enum.TextXAlignment.Left
+    val.BackgroundTransparency = 1
+
+    -- divider
+    if order < 3 then
+        local div = Instance.new("Frame", block)
+        div.Size = UDim2.new(0, 1, 0.6, 0)
+        div.Position = UDim2.new(1, 0, 0.2, 0)
+        div.BackgroundColor3 = C.divider
+        div.BorderSizePixel = 0
+    end
+
+    return val
+end
+
+local fpsValue = createStatBlock("FPS", "FPS", "0", 1)
+local pingValue = createStatBlock("Ping", "PING", "0ms", 2)
+local execValue = createStatBlock("Executor", "EXECUTOR", getExecutorName(), 3, true)
+execValue.TextColor3 = C.accent
+
+-- live FPS/Ping counter
+task.spawn(function()
+    local frameCount = 0
+    local lastTime = tick()
+    RunService.Heartbeat:Connect(function()
+        frameCount = frameCount + 1
+        local now = tick()
+        if now - lastTime >= 1 then
+            fpsValue.Text = tostring(frameCount)
+            frameCount = 0
+            lastTime = now
+        end
+    end)
+end)
+
+task.spawn(function()
+    while mainFrame and mainFrame.Parent do
+        local ping = math.floor(lp:GetNetworkPing() * 1000)
+        pingValue.Text = tostring(ping) .. "ms"
+        if ping < 80 then
+            pingValue.TextColor3 = C.success
+        elseif ping < 150 then
+            pingValue.TextColor3 = C.warning
+        else
+            pingValue.TextColor3 = C.danger
+        end
+        task.wait(1)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE CONTAINER (scrollable area below stats)
+-- ═══════════════════════════════════════════════════
+local pageContainer = Instance.new("Frame", contentArea)
+pageContainer.Name = "PageContainer"
+pageContainer.Size = UDim2.new(1, 0, 1, -140)
+pageContainer.Position = UDim2.new(0, 0, 0, 140)
+pageContainer.BackgroundTransparency = 1
+pageContainer.ClipsDescendants = true
+
+-- page creation helper
+local function createPage(name)
+    local scroll = Instance.new("ScrollingFrame", pageContainer)
+    scroll.Name = name
+    scroll.Size = UDim2.new(1, 0, 1, 0)
+    scroll.Position = UDim2.new(0, 0, 0, 0)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 3
+    scroll.ScrollBarImageColor3 = C.accent
+    scroll.ScrollBarImageTransparency = 0.6
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.Visible = (name == "home")
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+    local layout = Instance.new("UIListLayout", scroll)
+    layout.FillDirection = Enum.FillDirection.Vertical
+    layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+    layout.Padding = UDim.new(0, 6)
+    padding(scroll, 8, 8, 8, 8)
+
+    sidebarPages[name] = scroll
+    return scroll
+end
+
+-- ═══════════════════════════════════════════════════
+-- UI COMPONENT BUILDERS
+-- ═══════════════════════════════════════════════════
+
+-- section header
+local function createSection(parent, title, order)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 28)
+    frame.BackgroundTransparency = 1
+    frame.LayoutOrder = order or 0
+
+    local lbl = Instance.new("TextLabel", frame)
+    lbl.Size = UDim2.new(1, 0, 1, 0)
+    lbl.Position = UDim2.new(0, 4, 0, 0)
+    lbl.Text = string.upper(title)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 10
+    lbl.TextColor3 = C.textMuted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+
+    return frame
+end
+
+-- toggle switch
+local function createToggle(parent, title, description, featureKey, order, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 52)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order or 0
+    corner(frame, 10)
+
+    -- hover effect
+    frame.MouseEnter:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surfaceHover}, 0.2)
+    end)
+    frame.MouseLeave:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surface}, 0.2)
+    end)
+
+    local titleLbl = Instance.new("TextLabel", frame)
+    titleLbl.Size = UDim2.new(1, -70, 0, 18)
+    titleLbl.Position = UDim2.new(0, 14, 0, 8)
+    titleLbl.Text = title
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextColor3 = C.white
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.BackgroundTransparency = 1
+
+    local descLbl = Instance.new("TextLabel", frame)
+    descLbl.Size = UDim2.new(1, -70, 0, 14)
+    descLbl.Position = UDim2.new(0, 14, 0, 28)
+    descLbl.Text = description
+    descLbl.Font = Enum.Font.Gotham
+    descLbl.TextSize = 10
+    descLbl.TextColor3 = C.textMuted
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+    descLbl.BackgroundTransparency = 1
+
+    -- toggle track
+    local track = Instance.new("Frame", frame)
+    track.Size = UDim2.new(0, 40, 0, 22)
+    track.Position = UDim2.new(1, -54, 0.5, -11)
+    track.BackgroundColor3 = C.toggleOff
+    track.BorderSizePixel = 0
+    corner(track, 11)
+
+    -- toggle knob
+    local knob = Instance.new("Frame", track)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(0, 3, 0.5, -8)
+    knob.BackgroundColor3 = C.toggleKnob
+    knob.BorderSizePixel = 0
+    corner(knob, 8)
+
+    local toggleBtn = Instance.new("TextButton", frame)
+    toggleBtn.Size = UDim2.new(1, 0, 1, 0)
+    toggleBtn.BackgroundTransparency = 1
+    toggleBtn.Text = ""
+    toggleBtn.ZIndex = 5
+
+    local isOn = FeatureStates[featureKey] or false
+
+    local function updateVisual()
+        if isOn then
+            tween(track, {BackgroundColor3 = C.toggleOn}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 21, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        else
+            tween(track, {BackgroundColor3 = C.toggleOff}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 3, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        end
+    end
+
+    local function setToggle(val)
+        isOn = val
+        FeatureStates[featureKey] = val
+        updateVisual()
+        if callback then callback(val) end
+    end
+    ToggleRegistry[featureKey] = setToggle
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        setToggle(not isOn)
+    end)
+
+    updateVisual()
+    return frame
+end
+
+-- toggle switch with keybind
+local function createKeybindToggle(parent, title, description, featureKey, bindKeyStr, defaultKey, order, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 52)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order or 0
+    corner(frame, 10)
+
+    -- hover effect
+    frame.MouseEnter:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surfaceHover}, 0.2)
+    end)
+    frame.MouseLeave:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surface}, 0.2)
+    end)
+
+    local titleLbl = Instance.new("TextLabel", frame)
+    titleLbl.Size = UDim2.new(1, -130, 0, 18)
+    titleLbl.Position = UDim2.new(0, 14, 0, 8)
+    titleLbl.Text = title
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextColor3 = C.white
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.BackgroundTransparency = 1
+
+    local descLbl = Instance.new("TextLabel", frame)
+    descLbl.Size = UDim2.new(1, -130, 0, 14)
+    descLbl.Position = UDim2.new(0, 14, 0, 28)
+    descLbl.Text = description
+    descLbl.Font = Enum.Font.Gotham
+    descLbl.TextSize = 10
+    descLbl.TextColor3 = C.textMuted
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+    descLbl.BackgroundTransparency = 1
+
+    -- keybind button
+    local bindBtn = Instance.new("TextButton", frame)
+    bindBtn.Size = UDim2.new(0, 44, 0, 22)
+    bindBtn.Position = UDim2.new(1, -54, 0.5, -11)
+    bindBtn.BackgroundColor3 = C.input
+    bindBtn.BorderSizePixel = 0
+    bindBtn.Text = defaultKey.Name
+    bindBtn.Font = Enum.Font.GothamBold
+    bindBtn.TextSize = 10
+    bindBtn.TextColor3 = C.white
+    corner(bindBtn, 6)
+    stroke(bindBtn, C.divider, 1, 0.5)
+
+    -- toggle track
+    local track = Instance.new("Frame", frame)
+    track.Size = UDim2.new(0, 40, 0, 22)
+    track.Position = UDim2.new(1, -104, 0.5, -11)
+    track.BackgroundColor3 = C.toggleOff
+    track.BorderSizePixel = 0
+    corner(track, 11)
+
+    -- toggle knob
+    local knob = Instance.new("Frame", track)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(0, 3, 0.5, -8)
+    knob.BackgroundColor3 = C.toggleKnob
+    knob.BorderSizePixel = 0
+    corner(knob, 8)
+
+    local toggleBtn = Instance.new("TextButton", frame)
+    toggleBtn.Size = UDim2.new(1, -60, 1, 0) -- don't cover bind button
+    toggleBtn.BackgroundTransparency = 1
+    toggleBtn.Text = ""
+    toggleBtn.ZIndex = 5
+
+    local isOn = FeatureStates[featureKey] or false
+
+    local function updateVisual()
+        if isOn then
+            tween(track, {BackgroundColor3 = C.toggleOn}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 21, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        else
+            tween(track, {BackgroundColor3 = C.toggleOff}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 3, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        end
+    end
+
+    local function setToggle(val)
+        isOn = val
+        FeatureStates[featureKey] = val
+        updateVisual()
+        if callback then callback(val) end
+    end
+    ToggleRegistry[featureKey] = setToggle
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        setToggle(not isOn)
+    end)
+
+    local isListening = false
+    bindBtn.MouseButton1Click:Connect(function()
+        isListening = true
+        bindBtn.Text = "..."
+        tween(bindBtn, {BackgroundColor3 = C.accentDim}, 0.2)
+    end)
+
+    UserInputService.InputBegan:Connect(function(input, gpe)
+        if isListening and input.UserInputType == Enum.UserInputType.Keyboard then
+            isListening = false
+            local newKey = input.KeyCode
+            bindBtn.Text = newKey.Name
+            tween(bindBtn, {BackgroundColor3 = C.input}, 0.2)
+            Keybinds[bindKeyStr] = newKey
+            saveSettings()
+        end
+    end)
+
+    updateVisual()
+    return frame
+end
+
+-- action button (run button)
+local function createActionButton(parent, title, description, order, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 52)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order or 0
+    corner(frame, 10)
+
+    frame.MouseEnter:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surfaceHover}, 0.2)
+    end)
+    frame.MouseLeave:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surface}, 0.2)
+    end)
+
+    local titleLbl = Instance.new("TextLabel", frame)
+    titleLbl.Size = UDim2.new(1, -80, 0, 18)
+    titleLbl.Position = UDim2.new(0, 14, 0, 8)
+    titleLbl.Text = title
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextColor3 = C.white
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.BackgroundTransparency = 1
+
+    local descLbl = Instance.new("TextLabel", frame)
+    descLbl.Size = UDim2.new(1, -80, 0, 14)
+    descLbl.Position = UDim2.new(0, 14, 0, 28)
+    descLbl.Text = description
+    descLbl.Font = Enum.Font.Gotham
+    descLbl.TextSize = 10
+    descLbl.TextColor3 = C.textMuted
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+    descLbl.BackgroundTransparency = 1
+
+    local runBtn = Instance.new("TextButton", frame)
+    runBtn.Size = UDim2.new(0, 44, 0, 26)
+    runBtn.Position = UDim2.new(1, -58, 0.5, -13)
+    runBtn.Text = "Run"
+    runBtn.Font = Enum.Font.GothamBold
+    runBtn.TextSize = 11
+    runBtn.TextColor3 = C.bg
+    runBtn.BackgroundColor3 = C.accentDim
+    runBtn.BorderSizePixel = 0
+    runBtn.AutoButtonColor = false
+    runBtn.ZIndex = 5
+    corner(runBtn, 6)
+
+    runBtn.MouseEnter:Connect(function()
+        tween(runBtn, {BackgroundColor3 = C.accent}, 0.2)
+    end)
+    runBtn.MouseLeave:Connect(function()
+        tween(runBtn, {BackgroundColor3 = C.accentDim}, 0.2)
+    end)
+    runBtn.MouseButton1Click:Connect(function()
+        tween(runBtn, {BackgroundColor3 = C.success}, 0.1)
+        runBtn.Text = "✓"
+        if callback then callback() end
+        task.wait(0.6)
+        runBtn.Text = "Run"
+        tween(runBtn, {BackgroundColor3 = C.accentDim}, 0.2)
+    end)
+
+    return frame
+end
+
+-- slider component
+local function createSlider(parent, title, description, minVal, maxVal, defaultVal, decimalPlaces, order, callback)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 60)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order or 0
+    corner(frame, 10)
+
+    frame.MouseEnter:Connect(function() tween(frame, {BackgroundColor3 = C.surfaceHover}, 0.2) end)
+    frame.MouseLeave:Connect(function() tween(frame, {BackgroundColor3 = C.surface}, 0.2) end)
+
+    local titleLbl = Instance.new("TextLabel", frame)
+    titleLbl.Size = UDim2.new(1, -60, 0, 18)
+    titleLbl.Position = UDim2.new(0, 14, 0, 8)
+    titleLbl.Text = title
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextColor3 = C.white
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.BackgroundTransparency = 1
+
+    local descLbl = Instance.new("TextLabel", frame)
+    descLbl.Size = UDim2.new(1, -60, 0, 14)
+    descLbl.Position = UDim2.new(0, 14, 0, 28)
+    descLbl.Text = description
+    descLbl.Font = Enum.Font.Gotham
+    descLbl.TextSize = 10
+    descLbl.TextColor3 = C.textMuted
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+    descLbl.BackgroundTransparency = 1
+
+    local valLbl = Instance.new("TextLabel", frame)
+    valLbl.Size = UDim2.new(0, 40, 0, 18)
+    valLbl.Position = UDim2.new(1, -54, 0, 8)
+    local formatStr = "%." .. (decimalPlaces or 1) .. "f"
+    valLbl.Text = string.format(formatStr, defaultVal)
+    valLbl.Font = Enum.Font.GothamBold
+    valLbl.TextSize = 11
+    valLbl.TextColor3 = C.accent
+    valLbl.TextXAlignment = Enum.TextXAlignment.Right
+    valLbl.BackgroundTransparency = 1
+
+    local track = Instance.new("Frame", frame)
+    track.Size = UDim2.new(0, 100, 0, 6)
+    track.Position = UDim2.new(1, -114, 0, 32)
+    track.BackgroundColor3 = C.toggleOff
+    track.BorderSizePixel = 0
+    corner(track, 3)
+
+    local fill = Instance.new("Frame", track)
+    fill.Size = UDim2.new((defaultVal - minVal) / (maxVal - minVal), 0, 1, 0)
+    fill.BackgroundColor3 = C.accent
+    fill.BorderSizePixel = 0
+    corner(fill, 3)
+
+    local knob = Instance.new("Frame", fill)
+    knob.Size = UDim2.new(0, 12, 0, 12)
+    knob.Position = UDim2.new(1, -6, 0.5, -6)
+    knob.BackgroundColor3 = C.white
+    knob.BorderSizePixel = 0
+    corner(knob, 6)
+
+    local dragging = false
+    local function updateSlider(input)
+        local pos = math.clamp((input.Position.X - track.AbsolutePosition.X) / track.AbsoluteSize.X, 0, 1)
+        fill.Size = UDim2.new(pos, 0, 1, 0)
+        local val = minVal + (maxVal - minVal) * pos
+        valLbl.Text = string.format(formatStr, val)
+        if callback then callback(val) end
+    end
+
+    local slideBtn = Instance.new("TextButton", track)
+    slideBtn.Size = UDim2.new(1, 0, 1, 20)
+    slideBtn.Position = UDim2.new(0, 0, 0.5, -10)
+    slideBtn.BackgroundTransparency = 1
+    slideBtn.Text = ""
+
+    slideBtn.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            updateSlider(input)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = false
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateSlider(input)
+        end
+    end)
+
+    return frame
+end
+
+-- search bar
+local function createSearchBar(parent, order)
+    local searchFrame = Instance.new("Frame", parent)
+    searchFrame.Size = UDim2.new(1, -8, 0, 36)
+    searchFrame.BackgroundColor3 = C.input
+    searchFrame.BorderSizePixel = 0
+    searchFrame.LayoutOrder = order or 0
+    corner(searchFrame, 10)
+    stroke(searchFrame, C.divider, 1, 0.5)
+
+    local searchIcon = Instance.new("TextLabel", searchFrame)
+    searchIcon.Size = UDim2.new(0, 24, 1, 0)
+    searchIcon.Position = UDim2.new(0, 8, 0, 0)
+    searchIcon.Text = "🔍"
+    searchIcon.Font = Enum.Font.Gotham
+    searchIcon.TextSize = 12
+    searchIcon.BackgroundTransparency = 1
+
+    local searchBox = Instance.new("TextBox", searchFrame)
+    searchBox.Size = UDim2.new(1, -40, 1, 0)
+    searchBox.Position = UDim2.new(0, 34, 0, 0)
+    searchBox.PlaceholderText = "Search..."
+    searchBox.PlaceholderColor3 = C.textDim
+    searchBox.Text = ""
+    searchBox.Font = Enum.Font.Gotham
+    searchBox.TextSize = 12
+    searchBox.TextColor3 = C.text
+    searchBox.BackgroundTransparency = 1
+    searchBox.ClearTextOnFocus = false
+
+    -- search focus glow
+    local searchStroke = searchFrame:FindFirstChildOfClass("UIStroke")
+    searchBox.Focused:Connect(function()
+        tween(searchStroke, {Color = C.accent, Transparency = 0.2}, 0.3)
+    end)
+    searchBox.FocusLost:Connect(function()
+        tween(searchStroke, {Color = C.divider, Transparency = 0.5}, 0.3)
+    end)
+
+    -- search filter
+    searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+        local query = string.lower(searchBox.Text)
+        for _, child in ipairs(parent:GetChildren()) do
+            if child:IsA("Frame") and child ~= searchFrame then
+                if query == "" then
+                    child.Visible = true
+                else
+                    local found = false
+                    for _, lbl in ipairs(child:GetDescendants()) do
+                        if lbl:IsA("TextLabel") and string.find(string.lower(lbl.Text), query) then
+                            found = true
+                            break
+                        end
+                    end
+                    child.Visible = found
+                end
+            end
+        end
+    end)
+
+    return searchBox
+end
+
+-- text input field
+local function createInputField(parent, label, placeholder, defaultText, order)
+    local frame = Instance.new("Frame", parent)
+    frame.Size = UDim2.new(1, -8, 0, 60)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = order or 0
+    corner(frame, 10)
+
+    local lbl = Instance.new("TextLabel", frame)
+    lbl.Size = UDim2.new(1, -16, 0, 14)
+    lbl.Position = UDim2.new(0, 14, 0, 8)
+    lbl.Text = label
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 10
+    lbl.TextColor3 = C.textMuted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+
+    local box = Instance.new("TextBox", frame)
+    box.Size = UDim2.new(1, -28, 0, 26)
+    box.Position = UDim2.new(0, 14, 0, 26)
+    box.PlaceholderText = placeholder
+    box.PlaceholderColor3 = C.textDim
+    box.Text = defaultText or ""
+    box.Font = Enum.Font.Gotham
+    box.TextSize = 12
+    box.TextColor3 = C.text
+    box.BackgroundColor3 = C.input
+    box.BorderSizePixel = 0
+    box.ClearTextOnFocus = false
+    corner(box, 6)
+    padding(box, 0, 0, 8, 8)
+
+    return box
+end
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: HOME
+-- ═══════════════════════════════════════════════════
+local homePage = createPage("home")
+
+-- welcome card
+local welcomeCard = Instance.new("Frame", homePage)
+welcomeCard.Size = UDim2.new(1, -8, 0, 60)
+welcomeCard.BackgroundColor3 = C.surface
+welcomeCard.BorderSizePixel = 0
+welcomeCard.LayoutOrder = 1
+corner(welcomeCard, 10)
+
+local welcomeTitle = Instance.new("TextLabel", welcomeCard)
+welcomeTitle.Size = UDim2.new(0.6, 0, 0, 18)
+welcomeTitle.Position = UDim2.new(0, 14, 0, 10)
+welcomeTitle.RichText = true
+welcomeTitle.Text = '<b>Welcome, ' .. lp.DisplayName .. '!</b>'
+welcomeTitle.Font = Enum.Font.GothamBold
+welcomeTitle.TextSize = 13
+welcomeTitle.TextColor3 = C.white
+welcomeTitle.TextXAlignment = Enum.TextXAlignment.Left
+welcomeTitle.BackgroundTransparency = 1
+
+local welcomeVersion = Instance.new("TextLabel", welcomeCard)
+welcomeVersion.Size = UDim2.new(0, 60, 0, 18)
+welcomeVersion.Position = UDim2.new(1, -74, 0, 10)
+welcomeVersion.Text = SCRIPT_VERSION
+welcomeVersion.Font = Enum.Font.GothamBold
+welcomeVersion.TextSize = 13
+welcomeVersion.TextColor3 = C.accent
+welcomeVersion.TextXAlignment = Enum.TextXAlignment.Right
+welcomeVersion.BackgroundTransparency = 1
+
+local welcomeDesc = Instance.new("TextLabel", welcomeCard)
+welcomeDesc.Size = UDim2.new(1, -28, 0, 14)
+welcomeDesc.Position = UDim2.new(0, 14, 0, 30)
+welcomeDesc.Text = "Toshiro — Universal Script • Executor: " .. getExecutorName()
+welcomeDesc.Font = Enum.Font.Gotham
+welcomeDesc.TextSize = 10
+welcomeDesc.TextColor3 = C.textMuted
+welcomeDesc.TextXAlignment = Enum.TextXAlignment.Left
+welcomeDesc.BackgroundTransparency = 1
+
+-- discord text
+local discordCard = Instance.new("Frame", homePage)
+discordCard.Size = UDim2.new(1, -8, 0, 42)
+discordCard.BackgroundColor3 = C.surface
+discordCard.BorderSizePixel = 0
+discordCard.LayoutOrder = 2
+corner(discordCard, 10)
+
+local discordLabel = Instance.new("TextLabel", discordCard)
+discordLabel.Size = UDim2.new(0.6, 0, 1, 0)
+discordLabel.Position = UDim2.new(0, 14, 0, 0)
+discordLabel.Text = " Developer Discord : @11iiikaraz"
+discordLabel.Font = Enum.Font.GothamBold
+discordLabel.TextSize = 12
+discordLabel.TextColor3 = C.white
+discordLabel.TextXAlignment = Enum.TextXAlignment.Left
+discordLabel.BackgroundTransparency = 1
+
+local discordBtn = Instance.new("TextButton", discordCard)
+discordBtn.Size = UDim2.new(0, 44, 0, 26)
+discordBtn.Position = UDim2.new(1, -58, 0.5, -13)
+discordBtn.Text = "Copy"
+discordBtn.Font = Enum.Font.GothamBold
+discordBtn.TextSize = 11
+discordBtn.TextColor3 = C.bg
+discordBtn.BackgroundColor3 = C.accentDim
+discordBtn.BorderSizePixel = 0
+discordBtn.AutoButtonColor = false
+discordBtn.ZIndex = 5
+corner(discordBtn, 6)
+
+discordBtn.MouseEnter:Connect(function()
+    tween(discordBtn, {BackgroundColor3 = C.accent}, 0.2)
+end)
+discordBtn.MouseLeave:Connect(function()
+    tween(discordBtn, {BackgroundColor3 = C.accentDim}, 0.2)
+end)
+discordBtn.MouseButton1Click:Connect(function()
+    pcall(function()
+        setclipboard("hor1zxn")
+    end)
+    discordBtn.Text = "✓"
+    tween(discordBtn, {BackgroundColor3 = C.success}, 0.1)
+    task.wait(1)
+    discordBtn.Text = "Copy"
+    tween(discordBtn, {BackgroundColor3 = C.accentDim}, 0.2)
+end)
+
+-- changelog
+createSection(homePage, "Changelog", 3)
+
+local changelogCard = Instance.new("Frame", homePage)
+changelogCard.Size = UDim2.new(1, -8, 0, 65)
+changelogCard.BackgroundColor3 = C.surface
+changelogCard.BorderSizePixel = 0
+changelogCard.LayoutOrder = 4
+corner(changelogCard, 10)
+
+local clTitle = Instance.new("TextLabel", changelogCard)
+clTitle.Size = UDim2.new(1, -28, 0, 18)
+clTitle.Position = UDim2.new(0, 14, 0, 10)
+clTitle.RichText = true
+clTitle.Text = '<b>V1.0 — Initial Release</b>'
+clTitle.Font = Enum.Font.GothamBold
+clTitle.TextSize = 12
+clTitle.TextColor3 = C.white
+clTitle.TextXAlignment = Enum.TextXAlignment.Left
+clTitle.BackgroundTransparency = 1
+
+local clDesc = Instance.new("TextLabel", changelogCard)
+clDesc.Size = UDim2.new(1, -28, 0, 28)
+clDesc.Position = UDim2.new(0, 14, 0, 30)
+clDesc.Text = "Full UI • Key System • Movement • Combat • Visual • Chat Spam"
+clDesc.Font = Enum.Font.Gotham
+clDesc.TextSize = 10
+clDesc.TextColor3 = C.textMuted
+clDesc.TextXAlignment = Enum.TextXAlignment.Left
+clDesc.TextWrapped = true
+clDesc.BackgroundTransparency = 1
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: FEATURES (Movement & Physics)
+-- ═══════════════════════════════════════════════════
+local featuresPage = createPage("features")
+
+createSearchBar(featuresPage, 0)
+createSection(featuresPage, "Movement & Physics", 1)
+
+createKeybindToggle(featuresPage, "Click Teleport", "Press key to teleport to your mouse position", "ClickTeleport", "ClickTeleport", Keybinds.ClickTeleport, 2, function(on)
+    -- handled in input listener below
+end)
+
+-- Noclip
+createToggle(featuresPage, "Noclip", "Walk through walls", "Noclip", 3, function(on)
+    -- handled in stepped below
+end)
+
+-- Glitch Movement
+createKeybindToggle(featuresPage, "Glitch Movement", "Toggle ON then press key to glitch left/right", "GlitchMoveEnabled", "GlitchMove", Keybinds.GlitchMove, 4, function(on)
+    FeatureStates.GlitchMoveEnabled = on
+    if not on then
+        FeatureStates.GlitchMoveActive = false
+        StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Glitch Movement disabled.", Duration=2})
+    else
+        StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Glitch Movement armed! Press keybind to activate.", Duration=2})
+    end
+end)
+
+-- Speed Boost (with inline speed input)
+do
+    local frame = Instance.new("Frame", featuresPage)
+    frame.Size = UDim2.new(1, -8, 0, 52)
+    frame.BackgroundColor3 = C.surface
+    frame.BorderSizePixel = 0
+    frame.LayoutOrder = 4
+    corner(frame, 10)
+
+    frame.MouseEnter:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surfaceHover}, 0.2)
+    end)
+    frame.MouseLeave:Connect(function()
+        tween(frame, {BackgroundColor3 = C.surface}, 0.2)
+    end)
+
+    local titleLbl = Instance.new("TextLabel", frame)
+    titleLbl.Size = UDim2.new(1, -140, 0, 18)
+    titleLbl.Position = UDim2.new(0, 14, 0, 8)
+    titleLbl.Text = "Speed Boost"
+    titleLbl.Font = Enum.Font.GothamBold
+    titleLbl.TextSize = 12
+    titleLbl.TextColor3 = C.white
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.BackgroundTransparency = 1
+
+    local descLbl = Instance.new("TextLabel", frame)
+    descLbl.Size = UDim2.new(1, -140, 0, 14)
+    descLbl.Position = UDim2.new(0, 14, 0, 28)
+    descLbl.Text = "Increase walk speed"
+    descLbl.Font = Enum.Font.Gotham
+    descLbl.TextSize = 10
+    descLbl.TextColor3 = C.textMuted
+    descLbl.TextXAlignment = Enum.TextXAlignment.Left
+    descLbl.BackgroundTransparency = 1
+
+    -- speed value input box
+    local speedBox = Instance.new("TextBox", frame)
+    speedBox.Size = UDim2.new(0, 40, 0, 22)
+    speedBox.Position = UDim2.new(1, -54, 0.5, -11)
+    speedBox.BackgroundColor3 = C.input
+    speedBox.BorderSizePixel = 0
+    speedBox.Text = tostring(SpeedMultiplier)
+    speedBox.Font = Enum.Font.GothamBold
+    speedBox.TextSize = 11
+    speedBox.TextColor3 = C.white
+    speedBox.PlaceholderText = "32"
+    speedBox.ClearTextOnFocus = false
+    speedBox.ZIndex = 6
+    corner(speedBox, 6)
+    stroke(speedBox, C.divider, 1, 0.5)
+
+    speedBox.FocusLost:Connect(function()
+        local val = tonumber(speedBox.Text)
+        if val and val > 0 then
+            SpeedMultiplier = val
+            if FeatureStates.SpeedBoost then
+                pcall(function() humanoid.WalkSpeed = SpeedMultiplier end)
+            end
+        else
+            speedBox.Text = tostring(SpeedMultiplier)
+        end
+    end)
+
+    -- toggle track
+    local track = Instance.new("Frame", frame)
+    track.Size = UDim2.new(0, 40, 0, 22)
+    track.Position = UDim2.new(1, -100, 0.5, -11)
+    track.BackgroundColor3 = C.toggleOff
+    track.BorderSizePixel = 0
+    corner(track, 11)
+
+    local knob = Instance.new("Frame", track)
+    knob.Size = UDim2.new(0, 16, 0, 16)
+    knob.Position = UDim2.new(0, 3, 0.5, -8)
+    knob.BackgroundColor3 = C.toggleKnob
+    knob.BorderSizePixel = 0
+    corner(knob, 8)
+
+    local toggleBtn = Instance.new("TextButton", frame)
+    toggleBtn.Size = UDim2.new(1, -60, 1, 0)
+    toggleBtn.BackgroundTransparency = 1
+    toggleBtn.Text = ""
+    toggleBtn.ZIndex = 5
+
+    local isOn = FeatureStates.SpeedBoost or false
+
+    local function updateVisual()
+        if isOn then
+            tween(track, {BackgroundColor3 = C.toggleOn}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 21, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        else
+            tween(track, {BackgroundColor3 = C.toggleOff}, 0.25)
+            tween(knob, {Position = UDim2.new(0, 3, 0.5, -8)}, 0.25, Enum.EasingStyle.Back)
+        end
+    end
+
+    local function setToggle(val)
+        isOn = val
+        FeatureStates.SpeedBoost = val
+        updateVisual()
+        if val then
+            pcall(function() humanoid.WalkSpeed = SpeedMultiplier end)
+        else
+            pcall(function() humanoid.WalkSpeed = 16 end)
+        end
+    end
+    ToggleRegistry["SpeedBoost"] = setToggle
+
+    toggleBtn.MouseButton1Click:Connect(function()
+        setToggle(not isOn)
+    end)
+
+    updateVisual()
+end
+
+-- Infinite Jump
+createToggle(featuresPage, "Infinite Jump", "Jump while in the air", "InfiniteJump", 5, function(on)
+    -- handled in input listener below
+end)
+
+-- Emote While Moving
+createToggle(featuresPage, "Emote While Moving", "Emote while walking, running, jumping, sitting", "EmoteWhileMoving", 6, function(on)
+    FeatureStates.EmoteWhileMoving = on
+    if not on and humanoid then
+        pcall(function()
+            for _, track in ipairs(humanoid:GetPlayingAnimationTracks()) do
+                local p = track.Priority
+                if p == Enum.AnimationPriority.Action or p == Enum.AnimationPriority.Action2 or p == Enum.AnimationPriority.Action3 or p == Enum.AnimationPriority.Action4 then
+                    track:Stop()
+                end
+            end
+        end)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: BANGS
+-- ═══════════════════════════════════════════════════
+local combatPage = createPage("combat")
+
+createSearchBar(combatPage, 0)
+createSection(combatPage, "Facebang Controls", 1)
+
+local fbSpeedSlider
+local fbDistSlider
+
+createKeybindToggle(combatPage, "Facebang", "Toggle ON to arm & show settings", "FacebangEnabled", "Facebang", Keybinds.Facebang, 4, function(on)
+    FeatureStates.FacebangEnabled = on
+    if fbSpeedSlider then fbSpeedSlider.Visible = on end
+    if fbDistSlider then fbDistSlider.Visible = on end
+    if not on then
+        -- When toggle is turned OFF, also stop any active facebang
+        FeatureStates.Facebang = false
+        FacebangTarget = nil
+        StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebang disabled.", Duration=2})
+    else
+        StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebang armed! Press keybind to activate.", Duration=2})
+    end
+end)
+
+fbSpeedSlider = createSlider(combatPage, "Facebang Speed", "Adjust facebang speed", 1, 20, FacebangSpeed, 1, 5, function(val)
+    FacebangSpeed = val
+end)
+fbSpeedSlider.Visible = FeatureStates.FacebangEnabled
+
+fbDistSlider = createSlider(combatPage, "Facebang Distance", "Adjust distance range", 0.5, 10, FacebangDistance, 1, 6, function(val)
+    FacebangDistance = val
+end)
+fbDistSlider.Visible = FeatureStates.FacebangEnabled
+
+createSection(combatPage, "Player Interaction", 7)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: TARGET
+-- ═══════════════════════════════════════════════════
+local targetPage = createPage("target")
+
+createSection(targetPage, "Target Selection", 1)
+
+local targetSearchBox = createInputField(targetPage, "SEARCH TARGET", "Enter player name...", "", 2)
+
+-- Target Status Label
+local targetStatusFrame = Instance.new("Frame", targetPage)
+targetStatusFrame.Size = UDim2.new(1, -8, 0, 30)
+targetStatusFrame.BackgroundColor3 = C.surface
+targetStatusFrame.BorderSizePixel = 0
+targetStatusFrame.LayoutOrder = 3
+corner(targetStatusFrame, 10)
+
+local targetStatusLbl = Instance.new("TextLabel", targetStatusFrame)
+targetStatusLbl.Name = "TargetStatusLabel"
+targetStatusLbl.Size = UDim2.new(1, -20, 1, 0)
+targetStatusLbl.Position = UDim2.new(0, 10, 0, 0)
+targetStatusLbl.Text = "Current Target: None"
+targetStatusLbl.Font = Enum.Font.GothamBold
+targetStatusLbl.TextSize = 11
+targetStatusLbl.TextColor3 = C.textMuted
+targetStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+targetStatusLbl.BackgroundTransparency = 1
+
+local hoverHighlight = Instance.new("Highlight")
+hoverHighlight.Name = "EternityHoverHighlight"
+hoverHighlight.FillColor = C.accent
+hoverHighlight.OutlineColor = C.accent
+hoverHighlight.FillTransparency = 0.8
+hoverHighlight.OutlineTransparency = 0
+hoverHighlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+local hoverGui = Instance.new("BillboardGui")
+hoverGui.Name = "EternityHoverName"
+hoverGui.Size = UDim2.new(0, 150, 0, 40)
+hoverGui.StudsOffset = Vector3.new(0, 4, 0)
+hoverGui.AlwaysOnTop = true
+local hoverNameLbl = Instance.new("TextLabel", hoverGui)
+hoverNameLbl.Size = UDim2.new(1, 0, 1, 0)
+hoverNameLbl.BackgroundTransparency = 1
+hoverNameLbl.Font = Enum.Font.GothamBold
+hoverNameLbl.TextSize = 12
+hoverNameLbl.TextColor3 = C.accent
+hoverNameLbl.TextStrokeTransparency = 0.5
+
+createToggle(targetPage, "Click to Target", "Click a player's avatar to lock on", "ClickToTarget", 4, function(on)
+    pcall(function() StarterGui:SetCore("AvatarContextMenuEnabled", not on) end)
+    if not on then
+        hoverHighlight.Parent = nil
+        hoverGui.Parent = nil
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if FeatureStates.ClickToTarget then
+        local mouse = lp:GetMouse()
+        local target = mouse.Target
+        local foundPlr = nil
+        if target and target.Parent then
+            local model = target.Parent
+            if not model:FindFirstChild("Humanoid") then
+                model = model.Parent
+            end
+            if model and model:FindFirstChild("Humanoid") then
+                foundPlr = Players:GetPlayerFromCharacter(model)
+            end
+        end
+
+        if foundPlr and foundPlr ~= lp then
+            if hoverHighlight.Parent ~= foundPlr.Character then
+                hoverHighlight.Parent = foundPlr.Character
+                hoverGui.Parent = foundPlr.Character:FindFirstChild("Head") or foundPlr.Character
+                hoverNameLbl.Text = foundPlr.DisplayName .. "\n(@" .. foundPlr.Name .. ")"
+            end
+        else
+            hoverHighlight.Parent = nil
+            hoverGui.Parent = nil
+        end
+    end
+end)
+
+createSection(targetPage, "Target Actions", 5)
+
+createActionButton(targetPage, "Teleport to Target", "Instantly teleport to your target", 6, function()
+    if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("HumanoidRootPart") and rootPart then
+        rootPart.CFrame = TargetPlayer.Character.HumanoidRootPart.CFrame
+    end
+end)
+
+createToggle(targetPage, "View Target", "Spectate the target player", "ViewTarget", 7, function(on)
+    local cam = workspace.CurrentCamera
+    if on and TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("Humanoid") then
+        cam.CameraSubject = TargetPlayer.Character.Humanoid
+    else
+        if humanoid then
+            cam.CameraSubject = humanoid
+        end
+    end
+end)
+
+createActionButton(targetPage, "Facebang Target", "Execute Facebang on target", 8, function()
+    if TargetPlayer then
+        FeatureStates.Facebang = not FeatureStates.Facebang
+        if FeatureStates.Facebang then
+            FacebangTarget = TargetPlayer
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebanging "..TargetPlayer.DisplayName, Duration=2})
+        else
+            FacebangTarget = nil
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebang stopped.", Duration=2})
+        end
+        pcall(function()
+            for _, btn in ipairs(mainFrame:GetDescendants()) do
+                if btn:IsA("TextLabel") and btn.Text == "Facebang" then
+                    local frame = btn.Parent
+                    local track = frame:FindFirstChildOfClass("Frame")
+                    if track then
+                        local knob = track:FindFirstChildOfClass("Frame")
+                        if knob then
+                            if FeatureStates.Facebang then
+                                TweenService:Create(track, TweenInfo.new(0.25), {BackgroundColor3 = C.toggleOn}):Play()
+                                TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Back), {Position = UDim2.new(0, 21, 0.5, -8)}):Play()
+                            else
+                                TweenService:Create(track, TweenInfo.new(0.25), {BackgroundColor3 = C.toggleOff}):Play()
+                                TweenService:Create(knob, TweenInfo.new(0.25, Enum.EasingStyle.Back), {Position = UDim2.new(0, 3, 0.5, -8)}):Play()
+                            end
+                        end
+                    end
+                end
+            end
+        end)
+    else
+        StarterGui:SetCore("SendNotification", {
+            Title = "Toshiro V1",
+            Text = "No target selected!",
+            Duration = 3
+        })
+    end
+end)
+
+-- Search Box logic
+targetSearchBox.FocusLost:Connect(function(enterPressed)
+    local txt = string.lower(targetSearchBox.Text)
+    if txt == "" then
+        TargetPlayer = nil
+        targetStatusLbl.Text = "Current Target: None"
+        targetStatusLbl.TextColor3 = C.textMuted
+        return
+    end
+    
+    local found = nil
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= lp then
+            if string.find(string.lower(p.Name), txt) or string.find(string.lower(p.DisplayName), txt) then
+                found = p
+                break
+            end
+        end
+    end
+    
+    if found then
+        TargetPlayer = found
+        targetStatusLbl.Text = "Current Target: " .. found.DisplayName .. " (@" .. found.Name .. ")"
+        targetStatusLbl.TextColor3 = C.accent
+        targetSearchBox.Text = ""
+    else
+        targetStatusLbl.Text = "Current Target: Player not found!"
+        targetStatusLbl.TextColor3 = C.danger
+    end
+end)
+
+-- Handle player leaving
+Players.PlayerRemoving:Connect(function(plr)
+    if TargetPlayer == plr then
+        TargetPlayer = nil
+        pcall(function()
+            targetStatusLbl.Text = "Current Target: None (Player left)"
+            targetStatusLbl.TextColor3 = C.textMuted
+            if workspace.CurrentCamera.CameraSubject ~= humanoid then
+                workspace.CurrentCamera.CameraSubject = humanoid
+            end
+        end)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: VISUAL
+-- ═══════════════════════════════════════════════════
+local visualPage = createPage("visual")
+
+createSearchBar(visualPage, 0)
+createSection(visualPage, "Visual Enhancements", 1)
+
+-- ESP
+createToggle(visualPage, "ESP", "See players through walls with name + distance", "ESP", 2, function(on)
+    if on then
+        task.spawn(function()
+            while FeatureStates.ESP do
+                for _, player in pairs(Players:GetPlayers()) do
+                    if player ~= lp and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+                        local head = player.Character:FindFirstChild("Head")
+                        if head then
+                            local existing = head:FindFirstChild("EternityESP")
+                            if not existing then
+                                local bb = Instance.new("BillboardGui", head)
+                                bb.Name = "EternityESP"
+                                bb.Size = UDim2.new(0, 120, 0, 40)
+                                bb.StudsOffset = Vector3.new(0, 3, 0)
+                                bb.AlwaysOnTop = true
+
+                                local nameLabel = Instance.new("TextLabel", bb)
+                                nameLabel.Size = UDim2.new(1, 0, 0.5, 0)
+                                nameLabel.BackgroundTransparency = 1
+                                nameLabel.Text = player.DisplayName
+                                nameLabel.TextColor3 = C.accent
+                                nameLabel.Font = Enum.Font.GothamBold
+                                nameLabel.TextSize = 13
+                                nameLabel.TextStrokeTransparency = 0.5
+
+                                local distLabel = Instance.new("TextLabel", bb)
+                                distLabel.Name = "Dist"
+                                distLabel.Size = UDim2.new(1, 0, 0.5, 0)
+                                distLabel.Position = UDim2.new(0, 0, 0.5, 0)
+                                distLabel.BackgroundTransparency = 1
+                                distLabel.TextColor3 = C.textMuted
+                                distLabel.Font = Enum.Font.Gotham
+                                distLabel.TextSize = 11
+                                distLabel.TextStrokeTransparency = 0.7
+                            end
+
+                            -- update distance
+                            local espGui = head:FindFirstChild("EternityESP")
+                            if espGui and rootPart then
+                                local dist = math.floor((head.Position - rootPart.Position).Magnitude)
+                                local distLbl = espGui:FindFirstChild("Dist")
+                                if distLbl then
+                                    distLbl.Text = "[" .. dist .. " studs]"
+                                end
+                            end
+                        end
+                    end
+                end
+                task.wait(0.5)
+            end
+
+            -- cleanup
+            for _, player in pairs(Players:GetPlayers()) do
+                pcall(function()
+                    local head = player.Character and player.Character:FindFirstChild("Head")
+                    if head then
+                        local esp = head:FindFirstChild("EternityESP")
+                        if esp then esp:Destroy() end
+                    end
+                end)
+            end
+        end)
+    end
+end)
+
+local graphicsInstances = {}
+
+createToggle(visualPage, "Enhance Graphics", "High fidelity lighting, shadows, and bloom", "EnhanceGraphics", 3, function(on)
+    if on then
+        pcall(function()
+            Lighting.GlobalShadows = true
+            Lighting.Ambient = Color3.fromRGB(30, 30, 30)
+            Lighting.Brightness = 1.2
+            Lighting.EnvironmentDiffuseScale = 1
+            Lighting.EnvironmentSpecularScale = 1
+            
+            local cc = Instance.new("ColorCorrectionEffect")
+            cc.Brightness = 0
+            cc.Contrast = 0.1
+            cc.Saturation = 0.15
+            cc.Parent = Lighting
+            table.insert(graphicsInstances, cc)
+            
+            local bloom = Instance.new("BloomEffect")
+            bloom.Intensity = 0.2
+            bloom.Size = 24
+            bloom.Threshold = 0.8
+            bloom.Parent = Lighting
+            table.insert(graphicsInstances, bloom)
+
+            local sun = Instance.new("SunRaysEffect")
+            sun.Intensity = 0.05
+            sun.Spread = 0.1
+            sun.Parent = Lighting
+            table.insert(graphicsInstances, sun)
+        end)
+    else
+        pcall(function()
+            Lighting.Ambient = OriginalAmbient
+            Lighting.Brightness = OriginalBrightness
+            Lighting.EnvironmentDiffuseScale = OriginalDiffuse
+            Lighting.EnvironmentSpecularScale = OriginalSpecular
+            Lighting.GlobalShadows = OriginalShadows
+            
+            for _, inst in ipairs(graphicsInstances) do
+                if inst and inst.Parent then inst:Destroy() end
+            end
+            table.clear(graphicsInstances)
+        end)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: CHAT SPAM
+-- ═══════════════════════════════════════════════════
+local chatPage = createPage("chat")
+
+createSection(chatPage, "Chat Spam", 0)
+
+local chatMsgBox = createInputField(chatPage, "MESSAGE", "Enter your message...", "", 1)
+local chatDelayBox = createInputField(chatPage, "DELAY (seconds)", "0.5", "1.0", 2)
+
+createToggle(chatPage, "Word Bypass", "Bypass chat filter for your messages", "WordBypass", 3, function(on)
+end)
+
+-- start/stop buttons
+local chatStartFrame = Instance.new("Frame", chatPage)
+chatStartFrame.Size = UDim2.new(1, -8, 0, 42)
+chatStartFrame.BackgroundColor3 = C.accentDim
+chatStartFrame.BorderSizePixel = 0
+chatStartFrame.LayoutOrder = 4
+corner(chatStartFrame, 10)
+
+local chatStartBtn = Instance.new("TextButton", chatStartFrame)
+chatStartBtn.Size = UDim2.new(1, 0, 1, 0)
+chatStartBtn.Text = "START SPAM"
+chatStartBtn.Font = Enum.Font.GothamBold
+chatStartBtn.TextSize = 13
+chatStartBtn.TextColor3 = C.bg
+chatStartBtn.BackgroundTransparency = 1
+chatStartBtn.AutoButtonColor = false
+
+chatStartFrame.MouseEnter:Connect(function()
+    tween(chatStartFrame, {BackgroundColor3 = C.accent}, 0.2)
+end)
+chatStartFrame.MouseLeave:Connect(function()
+    if not FeatureStates.ChatSpamActive then
+        tween(chatStartFrame, {BackgroundColor3 = C.accentDim}, 0.2)
+    end
+end)
+
+local chatStopFrame = Instance.new("Frame", chatPage)
+chatStopFrame.Size = UDim2.new(1, -8, 0, 42)
+chatStopFrame.BackgroundColor3 = C.dangerDim
+chatStopFrame.BorderSizePixel = 0
+chatStopFrame.LayoutOrder = 5
+corner(chatStopFrame, 10)
+
+local chatStopBtn = Instance.new("TextButton", chatStopFrame)
+chatStopBtn.Size = UDim2.new(1, 0, 1, 0)
+chatStopBtn.Text = "STOP SPAM"
+chatStopBtn.Font = Enum.Font.GothamBold
+chatStopBtn.TextSize = 13
+chatStopBtn.TextColor3 = C.bg
+chatStopBtn.BackgroundTransparency = 1
+chatStopBtn.AutoButtonColor = false
+
+chatStopFrame.MouseEnter:Connect(function()
+    tween(chatStopFrame, {BackgroundColor3 = C.danger}, 0.2)
+end)
+chatStopFrame.MouseLeave:Connect(function()
+    tween(chatStopFrame, {BackgroundColor3 = C.dangerDim}, 0.2)
+end)
+
+-- chat status
+local chatStatusLabel = Instance.new("TextLabel", chatPage)
+chatStatusLabel.Size = UDim2.new(1, -8, 0, 20)
+chatStatusLabel.BackgroundTransparency = 1
+chatStatusLabel.Text = "Status: IDLE"
+chatStatusLabel.Font = Enum.Font.Gotham
+chatStatusLabel.TextSize = 10
+chatStatusLabel.TextColor3 = C.textMuted
+chatStatusLabel.LayoutOrder = 6
+
+chatStartBtn.MouseButton1Click:Connect(function()
+    if FeatureStates.ChatSpamActive then return end
+    local msg = chatMsgBox.Text
+    if msg == "" then
+        chatStatusLabel.Text = "Status: Enter a message first!"
+        chatStatusLabel.TextColor3 = C.danger
+        return
+    end
+    local delay = tonumber(chatDelayBox.Text) or 1.0
+    if delay < 0.2 then delay = 0.2 end
+    FeatureStates.ChatSpamActive = true
+    chatStatusLabel.Text = "Status: SPAMMING — " .. delay .. "s interval"
+    chatStatusLabel.TextColor3 = C.accent
+    tween(chatStartFrame, {BackgroundColor3 = C.toggleOff}, 0.2)
+    chatStartBtn.Text = "ACTIVE..."
+
+    task.spawn(function()
+        while FeatureStates.ChatSpamActive do
+            sendChat(msg)
+            task.wait(delay)
+        end
+    end)
+end)
+
+chatStopBtn.MouseButton1Click:Connect(function()
+    FeatureStates.ChatSpamActive = false
+    chatStatusLabel.Text = "Status: IDLE"
+    chatStatusLabel.TextColor3 = C.textMuted
+    chatStartBtn.Text = "START SPAM"
+    tween(chatStartFrame, {BackgroundColor3 = C.accentDim}, 0.2)
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: VC BYPASS
+-- ═══════════════════════════════════════════════════
+local vcbypassPage = createPage("vcbypass")
+
+createSection(vcbypassPage, "Voice Chat Bypass", 0)
+
+-- VC bypass status card
+local vcStatusCard = Instance.new("Frame", vcbypassPage)
+vcStatusCard.Size = UDim2.new(1, -8, 0, 70)
+vcStatusCard.BackgroundColor3 = C.surface
+vcStatusCard.BorderSizePixel = 0
+vcStatusCard.LayoutOrder = 1
+corner(vcStatusCard, 10)
+
+local vcStatusIcon = Instance.new("TextLabel", vcStatusCard)
+vcStatusIcon.Size = UDim2.new(0, 30, 0, 30)
+vcStatusIcon.Position = UDim2.new(0, 14, 0.5, -15)
+vcStatusIcon.Text = "🔇"
+vcStatusIcon.Font = Enum.Font.Gotham
+vcStatusIcon.TextSize = 20
+vcStatusIcon.BackgroundTransparency = 1
+
+local vcStatusTitle = Instance.new("TextLabel", vcStatusCard)
+vcStatusTitle.Size = UDim2.new(1, -60, 0, 18)
+vcStatusTitle.Position = UDim2.new(0, 52, 0, 12)
+vcStatusTitle.Text = "Status: Not Active"
+vcStatusTitle.Font = Enum.Font.GothamBold
+vcStatusTitle.TextSize = 12
+vcStatusTitle.TextColor3 = C.textMuted
+vcStatusTitle.TextXAlignment = Enum.TextXAlignment.Left
+vcStatusTitle.BackgroundTransparency = 1
+
+local vcStatusDesc = Instance.new("TextLabel", vcStatusCard)
+vcStatusDesc.Size = UDim2.new(1, -60, 0, 28)
+vcStatusDesc.Position = UDim2.new(0, 52, 0, 32)
+vcStatusDesc.Text = "Bypass voice chat restrictions to use VC in any game."
+vcStatusDesc.Font = Enum.Font.Gotham
+vcStatusDesc.TextSize = 10
+vcStatusDesc.TextColor3 = C.textMuted
+vcStatusDesc.TextXAlignment = Enum.TextXAlignment.Left
+vcStatusDesc.TextWrapped = true
+vcStatusDesc.BackgroundTransparency = 1
+
+createSection(vcbypassPage, "Instructions", 2)
+
+-- Instructions card
+local vcInstructionsCard = Instance.new("Frame", vcbypassPage)
+vcInstructionsCard.Size = UDim2.new(1, -8, 0, 82)
+vcInstructionsCard.BackgroundColor3 = C.surface
+vcInstructionsCard.BorderSizePixel = 0
+vcInstructionsCard.LayoutOrder = 3
+corner(vcInstructionsCard, 10)
+
+local vcInstructions = {
+    {y = 10, text = "1.  Click 'Activate VC Bypass' below"},
+    {y = 26, text = "2.  Unmute your microphone when prompted"},
+    {y = 42, text = "3.  Wait for the bypass to complete (~6s)"},
+    {y = 58, text = "4.  Use the mic button normally after"},
+}
+for _, info in ipairs(vcInstructions) do
+    local lbl = Instance.new("TextLabel", vcInstructionsCard)
+    lbl.Size = UDim2.new(1, -28, 0, 14)
+    lbl.Position = UDim2.new(0, 14, 0, info.y)
+    lbl.Text = info.text
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 10
+    lbl.TextColor3 = C.textMuted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+end
+
+createSection(vcbypassPage, "Actions", 4)
+
+-- Activate VC Bypass button
+local vcActivateFrame = Instance.new("Frame", vcbypassPage)
+vcActivateFrame.Size = UDim2.new(1, -8, 0, 46)
+vcActivateFrame.BackgroundColor3 = C.accentDim
+vcActivateFrame.BorderSizePixel = 0
+vcActivateFrame.LayoutOrder = 5
+corner(vcActivateFrame, 10)
+
+local vcActivateBtn = Instance.new("TextButton", vcActivateFrame)
+vcActivateBtn.Size = UDim2.new(1, 0, 1, 0)
+vcActivateBtn.Text = "  🎙️  ACTIVATE VC BYPASS"
+vcActivateBtn.Font = Enum.Font.GothamBold
+vcActivateBtn.TextSize = 13
+vcActivateBtn.TextColor3 = C.bg
+vcActivateBtn.BackgroundTransparency = 1
+vcActivateBtn.AutoButtonColor = false
+
+vcActivateFrame.MouseEnter:Connect(function()
+    tween(vcActivateFrame, {BackgroundColor3 = C.accent}, 0.2)
+end)
+vcActivateFrame.MouseLeave:Connect(function()
+    if not FeatureStates.VCBypassActive then
+        tween(vcActivateFrame, {BackgroundColor3 = C.accentDim}, 0.2)
+    end
+end)
+
+-- VC Bypass progress label
+local vcProgressLabel = Instance.new("TextLabel", vcbypassPage)
+vcProgressLabel.Size = UDim2.new(1, -8, 0, 20)
+vcProgressLabel.BackgroundTransparency = 1
+vcProgressLabel.Text = ""
+vcProgressLabel.Font = Enum.Font.Gotham
+vcProgressLabel.TextSize = 10
+vcProgressLabel.TextColor3 = C.textMuted
+vcProgressLabel.LayoutOrder = 6
+
+-- The actual VC Bypass logic
+vcActivateBtn.MouseButton1Click:Connect(function()
+    if FeatureStates.VCBypassActive then
+        StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="VC Bypass is already active!", Duration=2})
+        return
+    end
+
+    -- Disable button
+    vcActivateBtn.Text = "  ⏳  ACTIVATING..."
+    tween(vcActivateFrame, {BackgroundColor3 = C.toggleOff}, 0.2)
+
+    task.spawn(function()
+        local ok, err = pcall(function()
+            local clonereference = cloneref or function(...) return ... end
+            local clonefunc = clonefunction or function(...) return ... end
+
+            local voicechatservice = clonereference(game:GetService("VoiceChatService"))
+            local voicechatinternal = clonereference(game:GetService("VoiceChatInternal"))
+            local coregui = game:GetService("CoreGui")
+            local getconnectionsfunc = clonefunc(getconnections)
+
+            local mutedimage = "rbxasset://textures/ui/VoiceChat/MicLight/Muted.png"
+            local ismuted = true
+            local hiddenfolder = Instance.new("Folder", game:GetService("RobloxReplicatedStorage"))
+
+            -- Step 1: Find the mic button in TopBar
+            vcProgressLabel.Text = "Step 1/5: Locating mic button..."
+            vcProgressLabel.TextColor3 = C.accent
+
+            local topbarapp = coregui:WaitForChild("TopBarApp", 15)
+            if topbarapp then topbarapp = topbarapp:WaitForChild("TopBarApp", 15) end
+            if not topbarapp then error("TopBarApp not found") end
+
+            local unibarleft = topbarapp:WaitForChild("UnibarLeftFrame", 15)
+            local unibarmenu = unibarleft:WaitForChild("UnibarMenu", 15) or unibarleft:WaitForChild("ChromeMenu", 15)
+            local unibarcontainer
+
+            pcall(function()
+                unibarcontainer = unibarmenu:WaitForChild("2", 15):WaitForChild("3", 15)
+            end)
+
+            local micmutebutton = unibarcontainer and unibarcontainer:FindFirstChild("toggle_mic_mute", true)
+
+            local function geticonlabel(button)
+                button = button or micmutebutton
+                return button:WaitForChild("IntegrationIconFrame", 15):WaitForChild("IntegrationIcon", 15)["1"]
+            end
+
+            local function setmutestate(state)
+                local audiodereviceinput = lp:FindFirstChildWhichIsA("AudioDeviceInput", true)
+                if audiodereviceinput then
+                    audiodereviceinput.Active = not state
+                else
+                    voicechatinternal:PublishPause(state)
+                end
+            end
+
+            if not micmutebutton then
+                voicechatservice:joinVoice()
+                pcall(function()
+                    unibarcontainer = unibarmenu:WaitForChild("2", 15):WaitForChild("3", 15)
+                    micmutebutton = unibarcontainer:WaitForChild("toggle_mic_mute", 15)
+                end)
+            end
+
+            if not micmutebutton then
+                error("Mic button not found — UI path may have changed.")
+            end
+
+            -- Step 2: Wait for unmute
+            vcProgressLabel.Text = "Step 2/5: Unmute your mic to continue..."
+            vcStatusTitle.Text = "Status: Waiting for unmute..."
+            vcStatusTitle.TextColor3 = C.warning
+            vcStatusIcon.Text = "🔊"
+            StarterGui:SetCore("SendNotification", {Title="Eternity V1", Text="Unmute your microphone to continue!", Duration=5})
+
+            repeat task.wait(2) until geticonlabel().Image ~= mutedimage
+
+            -- Step 3: Leave voice
+            vcProgressLabel.Text = "Step 3/5: Leaving voice channel..."
+            voicechatservice:leaveVoice()
+            task.wait(2)
+
+            -- Step 4: Disable connections & rejoin
+            vcProgressLabel.Text = "Step 4/5: Disabling state handlers..."
+            local connections = getconnectionsfunc(voicechatinternal.StateChanged)
+            for i = 7, #connections do
+                if connections[i] then connections[i]:Disable() end
+            end
+
+            task.wait(2)
+            vcProgressLabel.Text = "Step 5/5: Rejoining voice..."
+            voicechatservice:joinVoice()
+
+            pcall(function()
+                unibarcontainer = unibarmenu:WaitForChild("2", 15):WaitForChild("3", 15)
+                micmutebutton = unibarcontainer:WaitForChild("toggle_mic_mute", 15)
+            end)
+
+            -- Step 5: Clone mic button
+            if micmutebutton and unibarcontainer then
+                local clonedmutebutton = micmutebutton:Clone()
+                micmutebutton.Parent = hiddenfolder
+                clonedmutebutton.Name = "toggle_mic_mute_new"
+                clonedmutebutton.Parent = unibarcontainer
+
+                local clonedicon = geticonlabel(clonedmutebutton)
+                local originalicon = geticonlabel(micmutebutton)
+
+                setmutestate(true)
+                clonedmutebutton:WaitForChild("IconHitArea_toggle_mic_mute", 15).Activated:Connect(function()
+                    ismuted = not ismuted
+                    setmutestate(ismuted)
+                    if ismuted then
+                        clonedicon.Image = mutedimage
+                    else
+                        clonedicon.Image = originalicon.Image
+                    end
+                end)
+            end
+
+            FeatureStates.VCBypassActive = true
+        end)
+
+        if ok then
+            vcProgressLabel.Text = "✓ VC Bypass active! Use the mic button normally."
+            vcProgressLabel.TextColor3 = C.success
+            vcStatusTitle.Text = "Status: Active ✓"
+            vcStatusTitle.TextColor3 = C.success
+            vcStatusIcon.Text = "🎙️"
+            vcActivateBtn.Text = "  ✓  VC BYPASS ACTIVE"
+            tween(vcActivateFrame, {BackgroundColor3 = C.success}, 0.3)
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="VC Bypass activated successfully!", Duration=3})
+        else
+            vcProgressLabel.Text = "✗ Error: " .. tostring(err)
+            vcProgressLabel.TextColor3 = C.danger
+            vcStatusTitle.Text = "Status: Failed"
+            vcStatusTitle.TextColor3 = C.danger
+            vcStatusIcon.Text = "❌"
+            vcActivateBtn.Text = "  🎙️  RETRY VC BYPASS"
+            tween(vcActivateFrame, {BackgroundColor3 = C.dangerDim}, 0.3)
+            task.wait(2)
+            tween(vcActivateFrame, {BackgroundColor3 = C.accentDim}, 0.3)
+            StarterGui:SetCore("SendNotification", {Title="Eternity V1", Text="VC Bypass failed: " .. tostring(err), Duration=4})
+        end
+    end)
+end)
+
+-- ═══════════════════════════════════════════════════
+-- PAGE: SETTINGS
+-- ═══════════════════════════════════════════════════
+local settingsPage = createPage("settings")
+
+createSection(settingsPage, "Auto Execute Settings", 1)
+
+createToggle(settingsPage, "Auto Facebang", "Enable Facebang on script execute", "AutoFacebang", 2, function(on)
+    saveSettings()
+end)
+
+createToggle(settingsPage, "Auto Infinite Jump", "Enable Infinite Jump on script execute", "AutoInfiniteJump", 3, function(on)
+    saveSettings()
+end)
+
+createToggle(settingsPage, "Auto Speed Boost", "Enable Speed Boost on script execute", "AutoSpeedBoost", 4, function(on)
+    saveSettings()
+end)
+
+createToggle(settingsPage, "Auto Noclip", "Enable Noclip on script execute", "AutoNoclip", 5, function(on)
+    saveSettings()
+end)
+
+createToggle(settingsPage, "Auto Click Teleport", "Enable Click Teleport on script execute", "AutoClickTeleport", 6, function(on)
+    saveSettings()
+end)
+
+createSection(settingsPage, "Script Info", 7)
+
+local infoCard = Instance.new("Frame", settingsPage)
+infoCard.Size = UDim2.new(1, -8, 0, 90)
+infoCard.BackgroundColor3 = C.surface
+infoCard.BorderSizePixel = 0
+infoCard.LayoutOrder = 8
+corner(infoCard, 10)
+
+local infoLines = {
+    "Script: " .. SCRIPT_NAME .. " " .. SCRIPT_VERSION,
+    "Player: " .. lp.Name .. " (" .. lp.DisplayName .. ")",
+    "UserID: " .. tostring(lp.UserId),
+    "Executor: " .. getExecutorName(),
+}
+
+for i, line in ipairs(infoLines) do
+    local lbl = Instance.new("TextLabel", infoCard)
+    lbl.Size = UDim2.new(1, -28, 0, 16)
+    lbl.Position = UDim2.new(0, 14, 0, 8 + (i - 1) * 20)
+    lbl.Text = line
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 11
+    lbl.TextColor3 = C.textMuted
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+end
+
+-- destroy script button
+local destroyFrame = Instance.new("Frame", settingsPage)
+destroyFrame.Size = UDim2.new(1, -8, 0, 42)
+destroyFrame.BackgroundColor3 = C.dangerDim
+destroyFrame.BorderSizePixel = 0
+destroyFrame.LayoutOrder = 9
+corner(destroyFrame, 10)
+
+local destroyBtn = Instance.new("TextButton", destroyFrame)
+destroyBtn.Size = UDim2.new(1, 0, 1, 0)
+destroyBtn.Text = "DESTROY SCRIPT"
+destroyBtn.Font = Enum.Font.GothamBold
+destroyBtn.TextSize = 13
+destroyBtn.TextColor3 = C.bg
+destroyBtn.BackgroundTransparency = 1
+destroyBtn.AutoButtonColor = false
+
+destroyFrame.MouseEnter:Connect(function()
+    tween(destroyFrame, {BackgroundColor3 = C.danger}, 0.2)
+end)
+destroyFrame.MouseLeave:Connect(function()
+    tween(destroyFrame, {BackgroundColor3 = C.dangerDim}, 0.2)
+end)
+destroyBtn.MouseButton1Click:Connect(function()
+    FeatureStates.ChatSpamActive = false
+    FeatureStates.Noclip = false
+    FeatureStates.ESP = false
+    FeatureStates.Facebang = false
+    FeatureStates.FacebangEnabled = false
+    FacebangTarget = nil
+    pcall(function()
+        if rootPart and typeof(sethiddenproperty) == "function" then
+            sethiddenproperty(rootPart, "PhysicsRepRootPart", nil)
+        end
+    end)
+    pcall(function() sg:Destroy() end)
+end)
+
+-- ═══════════════════════════════════════════════════
+-- SIDEBAR NAVIGATION LOGIC
+-- ═══════════════════════════════════════════════════
+local function switchPage(pageId)
+    if currentPage == pageId then return end
+
+    -- update sidebar button visuals
+    for id, btn in pairs(sidebarButtons) do
+        if id == pageId then
+            tween(btn, {BackgroundTransparency = 1}, 0.2)
+            btn.TextColor3 = C.accent
+        else
+            tween(btn, {BackgroundTransparency = 1}, 0.2)
+            btn.TextColor3 = C.sidebarIcon
+        end
+    end
+
+    -- fade out current page
+    local currentScroll = sidebarPages[currentPage]
+    if currentScroll then
+        for _, child in ipairs(currentScroll:GetChildren()) do
+            if child:IsA("Frame") then
+                local scale = child:FindFirstChildOfClass("UIScale")
+                if scale then
+                    tween(scale, {Scale = 0.85}, 0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+                end
+            end
+        end
+        task.delay(0.15, function()
+            currentScroll.Visible = false
+        end)
+    end
+
+    -- fade in new page
+    currentPage = pageId
+    local newScroll = sidebarPages[pageId]
+    if newScroll then
+        newScroll.Position = UDim2.new(0, 0, 0, 0)
+        newScroll.Visible = true
+        
+        local delayOffset = 0
+        local children = {}
+        for _, child in ipairs(newScroll:GetChildren()) do
+            if child:IsA("Frame") then
+                table.insert(children, child)
+            end
+        end
+        table.sort(children, function(a, b) return a.LayoutOrder < b.LayoutOrder end)
+
+        for _, child in ipairs(children) do
+            if child.Visible then
+                local scale = child:FindFirstChildOfClass("UIScale")
+                if not scale then
+                    scale = Instance.new("UIScale", child)
+                end
+                scale.Scale = 0.85
+                task.delay(delayOffset, function()
+                    if currentPage == pageId then
+                        tween(scale, {Scale = 1}, 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+                    end
+                end)
+                delayOffset = delayOffset + 0.025
+            end
+        end
+    end
+end
+
+for _, data in ipairs(sidebarIcons) do
+    sidebarButtons[data.id].MouseButton1Click:Connect(function()
+        switchPage(data.id)
+    end)
+end
+
+-- ═══════════════════════════════════════════════════
+-- BORDER HUE DRIFT ANIMATION
+-- ═══════════════════════════════════════════════════
+task.spawn(function()
+    while mainFrame and mainFrame.Parent do
+        task.wait(0.05)
+        local h = (tick() % 16) / 16
+        local clr = Color3.fromHSV(h, 0.3, 0.7)
+        mainStroke.Color = clr
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- FACEBANG ENGINE (zeroDelayWeld — PhysicsRepRootPart)
+-- ═══════════════════════════════════════════════════
+-- Uses sethiddenproperty to set PhysicsRepRootPart on the
+-- local player's HumanoidRootPart to the target's Head.
+-- The server natively reads the target's Head position as
+-- our physics root — true zero-delay, no CFrame spam needed.
+-- Falls back to CFrame teleport if sethiddenproperty is unavailable.
+-- ═══════════════════════════════════════════════════
+
+local fbHasHiddenProp = (typeof(sethiddenproperty) == "function")
+local facebangSetupChar = nil
+local fbWasAnimateDisabled = false
+local fbOriginalParts = {}       -- store original CanCollide/Massless
+local fbPhysicsRepActive = false -- track if PhysicsRepRootPart is currently set
+local fbRepThread = nil          -- the zeroDelayWeld rep() loop coroutine id
+local fbRepId = 0                -- generation counter to kill stale rep loops
+local fbCFrameThread = nil       -- CFrame follow loop coroutine id
+local fbCFrameId = 0             -- generation counter for CFrame follow
+local fbAnimTrack = nil          -- stores active animation track for facebang
+
+-- ───────── PhysicsRep cleanup (clear hidden property) ─────────
+local function fbClearPhysicsRep()
+    if fbPhysicsRepActive and rootPart and fbHasHiddenProp then
+        pcall(function()
+            sethiddenproperty(rootPart, "PhysicsRepRootPart", nil)
+        end)
+        fbPhysicsRepActive = false
+    end
+end
+
+-- ───────── Full cleanup (called when facebang stops) ─────────
+local function fbCleanup()
+    -- Kill any running rep / CFrame loops by bumping generation ids
+    fbRepId = fbRepId + 1
+    fbCFrameId = fbCFrameId + 1
+
+    -- Clear PhysicsRepRootPart
+    fbClearPhysicsRep()
+
+    if fbAnimTrack then
+        pcall(function() fbAnimTrack:Stop() end)
+        pcall(function() fbAnimTrack:Destroy() end)
+        fbAnimTrack = nil
+    end
+
+    if facebangSetupChar then
+        local hum = facebangSetupChar:FindFirstChild("Humanoid")
+        if hum then
+            hum.AutoRotate = true
+            pcall(function() hum.PlatformStand = false end)
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+        end
+        if fbWasAnimateDisabled then
+            local anim = facebangSetupChar:FindFirstChild("Animate")
+            if anim then anim.Disabled = false end
+            fbWasAnimateDisabled = false
+        end
+        -- Restore original part properties
+        for part, props in pairs(fbOriginalParts) do
+            pcall(function()
+                part.CanCollide = props.CanCollide
+                part.Massless = props.Massless
+            end)
+        end
+        table.clear(fbOriginalParts)
+        facebangSetupChar = nil
+    end
+end
+
+-- ───────── Character setup (disable physics interference) ─────────
+local function fbSetup()
+    if not character then return end
+    if facebangSetupChar == character then return end
+    fbCleanup()
+
+    local hum = character:FindFirstChild("Humanoid")
+    if not hum then return end
+
+    -- Disable auto-rotate so Roblox doesn't fight our CFrame
+    hum.AutoRotate = false
+
+    -- Find or create Animator
+    local animator = hum:FindFirstChildOfClass("Animator")
+    if not animator then
+        animator = Instance.new("Animator")
+        animator.Parent = hum
+    end
+
+    -- Disable Animate script to prevent falling/walking animations from playing
+    local animScript = character:FindFirstChild("Animate")
+    if animScript and not animScript.Disabled then
+        animScript.Disabled = true
+        fbWasAnimateDisabled = true
+    end
+
+    -- Stop all playing animations
+    for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+        pcall(function() track:Stop(0) end)
+    end
+
+    -- Load and play facebang animation (auto-detects R6 vs R15 and extracts raw ID)
+    local success, err = pcall(function()
+        local isR15 = (hum.RigType == Enum.HumanoidRigType.R15)
+        local animId = isR15 and 77890638244164 or 148840371
+        
+        local anim = nil
+        if isR15 then
+            -- Attempt to retrieve the actual Animation instance from the catalog asset ID
+            local ok, objs = pcall(function() return game:GetObjects("rbxassetid://" .. tostring(animId)) end)
+            if ok and objs and objs[1] then
+                local root = objs[1]
+                if root:IsA("Animation") then
+                    anim = root
+                else
+                    anim = root:FindFirstChildOfClass("Animation", true)
+                end
+            end
+        end
+        
+        -- Fallback if game:GetObjects is not supported or failed
+        if not anim then
+            anim = Instance.new("Animation")
+            anim.AnimationId = "rbxassetid://" .. tostring(animId)
+        end
+        
+        fbAnimTrack = animator:LoadAnimation(anim)
+        fbAnimTrack.Priority = Enum.AnimationPriority.Action
+        fbAnimTrack.Looped = true
+        fbAnimTrack:Play()
+    end)
+    if not success then
+        warn("Toshiro V1 Facebang Emote Load Error:", err)
+    end
+
+    -- Make all parts massless + non-collidable for zero physics resistance
+    for _, part in ipairs(character:GetDescendants()) do
+        if part:IsA("BasePart") then
+            fbOriginalParts[part] = {CanCollide = part.CanCollide, Massless = part.Massless}
+            part.CanCollide = false
+            part.Massless = true
+        end
+    end
+
+    facebangSetupChar = character
+end
+
+-- ───────── CFrame computation (oscillating thrust) ─────────
+local function fbComputeCFrame(targetHead)
+    local thrust = (math.sin(tick() * FacebangSpeed * 10) + 1) / 2
+    local dist = 0.5 + (thrust * FacebangDistance)
+
+    local look = targetHead.CFrame.LookVector
+    local flat = Vector3.new(look.X, 0, look.Z)
+    flat = flat.Magnitude > 0 and flat.Unit or Vector3.new(0, 0, 1)
+
+    local headPos = targetHead.Position
+    local myPos = headPos + (flat * dist)
+    myPos = Vector3.new(myPos.X, headPos.Y + 1.2, myPos.Z)
+
+    return CFrame.lookAt(myPos, Vector3.new(headPos.X, myPos.Y, headPos.Z))
+end
+
+-- ═══════════════════════════════════════════════════
+-- METHOD A: zeroDelayWeld (PhysicsRepRootPart)
+-- The server reads target's Head as our physics position.
+-- A CFrame follow loop keeps our client-side character
+-- visually positioned at the target's face for the
+-- oscillating "bang" animation.
+-- ═══════════════════════════════════════════════════
+
+-- rep() — continuously sets PhysicsRepRootPart to target's Head
+local function fbStartPhysicsRep()
+    fbRepId = fbRepId + 1
+    local myId = fbRepId
+    task.spawn(function()
+        while task.wait() do
+            if myId ~= fbRepId then break end -- stale loop, die
+            if not (FeatureStates.Facebang and lp.Character == character) then
+                -- Facebang turned off or character changed
+                fbClearPhysicsRep()
+                break
+            end
+            -- Update target part (target's Head)
+            local tp = nil
+            if FacebangTarget and FacebangTarget.Character and FacebangTarget.Character:FindFirstChild("Head") then
+                tp = FacebangTarget.Character.Head
+            end
+            if rootPart and tp then
+                pcall(function()
+                    sethiddenproperty(rootPart, "PhysicsRepRootPart", tp)
+                end)
+                fbPhysicsRepActive = true
+            end
+        end
+    end)
+end
+
+-- CFrame follow loop — moves our character visually to the bang position
+local function fbStartCFrameFollow()
+    fbCFrameId = fbCFrameId + 1
+    local myId = fbCFrameId
+    task.spawn(function()
+        while FeatureStates.Facebang and myId == fbCFrameId and task.wait() do
+            if FacebangTarget and FacebangTarget.Character and FacebangTarget.Character:FindFirstChild("HumanoidRootPart") and rootPart then
+                local targetHead = FacebangTarget.Character:FindFirstChild("Head")
+                if targetHead then
+                    rootPart.CFrame = fbComputeCFrame(targetHead)
+                    rootPart.AssemblyLinearVelocity = Vector3.zero
+                    rootPart.AssemblyAngularVelocity = Vector3.zero
+                    pcall(function() rootPart.Velocity = Vector3.zero end)
+                    pcall(function() rootPart.RotVelocity = Vector3.zero end)
+                end
+            end
+        end
+    end)
+end
+
+-- ═══════════════════════════════════════════════════
+-- METHOD B: Legacy CFrame teleport fallback
+-- Used when sethiddenproperty is not available.
+-- Sets CFrame in Stepped + Heartbeat + RenderStepped.
+-- ═══════════════════════════════════════════════════
+
+local function fbApplyCFrame()
+    if not (FeatureStates.Facebang and FacebangTarget and FacebangTarget.Character and rootPart) then return false end
+    local targetHead = FacebangTarget.Character:FindFirstChild("Head")
+    if not targetHead then return false end
+
+    local cf = fbComputeCFrame(targetHead)
+    rootPart.CFrame = cf
+    rootPart.AssemblyLinearVelocity = Vector3.zero
+    rootPart.AssemblyAngularVelocity = Vector3.zero
+    pcall(function() rootPart.Velocity = Vector3.zero end)
+    pcall(function() rootPart.RotVelocity = Vector3.zero end)
+    return true
+end
+
+-- ═══════════════════════════════════════════════════
+-- FACEBANG ACTIVATION / DEACTIVATION
+-- ═══════════════════════════════════════════════════
+
+-- Called when Facebang is turned ON
+local function fbActivate()
+    fbSetup()
+    if fbHasHiddenProp then
+        -- Use zeroDelayWeld (PhysicsRepRootPart)
+        fbStartPhysicsRep()
+        fbStartCFrameFollow()
+    end
+    -- If no sethiddenproperty, the Stepped/Heartbeat/RenderStepped
+    -- connections below handle CFrame fallback automatically.
+end
+
+-- Called when Facebang is turned OFF
+local function fbDeactivate()
+    fbCleanup()
+end
+
+-- ───────── Frame connections (fallback + state management) ─────────
+
+-- Stepped: setup + CFrame fallback
+RunService.Stepped:Connect(function()
+    if FeatureStates.Facebang and FacebangTarget and FacebangTarget.Character and rootPart then
+        -- Ensure setup is done (handles respawn mid-facebang)
+        if facebangSetupChar ~= character then
+            fbActivate()
+        end
+
+        -- CFrame fallback (if no PhysicsRepRootPart support)
+        if not fbHasHiddenProp then
+            fbApplyCFrame()
+        end
+    else
+        if facebangSetupChar then
+            fbDeactivate()
+        end
+    end
+end)
+
+-- Heartbeat: runs AFTER physics, before replication. Critical for CFrame fallback.
+RunService.Heartbeat:Connect(function()
+    if FeatureStates.Facebang and FacebangTarget and rootPart then
+        if not fbHasHiddenProp then
+            fbApplyCFrame()
+        end
+    end
+end)
+
+-- RenderStepped: visual smoothness (CFrame fallback only)
+RunService.RenderStepped:Connect(function()
+    if not fbHasHiddenProp then
+        fbApplyCFrame()
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- NOCLIP ENGINE
+-- ═══════════════════════════════════════════════════
+RunService.Stepped:Connect(function()
+    if FeatureStates.Noclip and character then
+        pcall(function()
+            for _, part in pairs(character:GetDescendants()) do
+                if part:IsA("BasePart") then
+                    part.CanCollide = false
+                end
+            end
+        end)
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- GLITCH ENGINE
+-- ═══════════════════════════════════════════════════
+local originalGlitchCFrame = nil
+
+RunService.Stepped:Connect(function()
+    if FeatureStates.GlitchMoveActive and rootPart then
+        if not originalGlitchCFrame then
+            originalGlitchCFrame = rootPart.CFrame
+        end
+        -- Rapidly shake left and right (a lot of distance)
+        local shakeAmount = (math.random() > 0.5 and 1 or -1) * math.random(5, 15)
+        local rightVec = originalGlitchCFrame.RightVector
+        rootPart.CFrame = originalGlitchCFrame + (rightVec * shakeAmount)
+        rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+        rootPart.AssemblyAngularVelocity = Vector3.new(0, 0, 0)
+    else
+        if originalGlitchCFrame then
+            -- Return to normal position safely
+            if rootPart then
+                rootPart.CFrame = originalGlitchCFrame
+                rootPart.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+            end
+            originalGlitchCFrame = nil
+        end
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- INPUT HANDLERS (Click Teleport, Infinite Jump, Target)
+-- ═══════════════════════════════════════════════════
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    -- Glitch Move Keybind (only works when toggle is ON)
+    if input.KeyCode == Keybinds.GlitchMove and FeatureStates.GlitchMoveEnabled then
+        FeatureStates.GlitchMoveActive = not FeatureStates.GlitchMoveActive
+        if FeatureStates.GlitchMoveActive then
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Glitch Movement active!", Duration=2})
+        else
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Glitch Movement stopped.", Duration=2})
+        end
+    end
+
+    -- Facebang Keybind (only works when toggle is ON)
+    if input.KeyCode == Keybinds.Facebang and FeatureStates.FacebangEnabled then
+        FeatureStates.Facebang = not FeatureStates.Facebang
+        if FeatureStates.Facebang then
+            if TargetPlayer and TargetPlayer.Character and TargetPlayer.Character:FindFirstChild("Head") then
+                FacebangTarget = TargetPlayer
+            else
+                local closest = nil
+                local minDist = math.huge
+                if rootPart then
+                    for _, p in pairs(Players:GetPlayers()) do
+                        if p ~= lp and p.Character and p.Character:FindFirstChild("Head") then
+                            local dist = (p.Character.Head.Position - rootPart.Position).Magnitude
+                            if dist < minDist then
+                                minDist = dist
+                                closest = p
+                            end
+                        end
+                    end
+                end
+                FacebangTarget = closest
+            end
+            if FacebangTarget then
+                StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebanging "..FacebangTarget.DisplayName, Duration=2})
+            else
+                FeatureStates.Facebang = false
+                StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="No valid target found!", Duration=2})
+            end
+        else
+            FacebangTarget = nil
+            StarterGui:SetCore("SendNotification", {Title="Toshiro V1", Text="Facebang stopped.", Duration=2})
+        end
+    end
+
+    -- Click to Target
+    if input.UserInputType == Enum.UserInputType.MouseButton1 and FeatureStates.ClickToTarget then
+        pcall(function()
+            local mouse = lp:GetMouse()
+            if mouse.Target and mouse.Target.Parent then
+                local model = mouse.Target.Parent
+                if not model:FindFirstChild("Humanoid") then
+                    model = model.Parent
+                end
+                if model and model:FindFirstChild("Humanoid") then
+                    local plr = Players:GetPlayerFromCharacter(model)
+                    if plr and plr ~= lp then
+                        TargetPlayer = plr
+                        local lbl = mainFrame:FindFirstChild("TargetStatusLabel", true)
+                        if lbl then
+                            lbl.Text = "Current Target: " .. plr.DisplayName .. " (@" .. plr.Name .. ")"
+                            lbl.TextColor3 = C.accent
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    -- Click Teleport (Bound Key)
+    if input.KeyCode == Keybinds.ClickTeleport and FeatureStates.ClickTeleport then
+        pcall(function()
+            local mouse = lp:GetMouse()
+            if mouse.Hit and rootPart then
+                rootPart.CFrame = CFrame.new(mouse.Hit.Position + Vector3.new(0, 3, 0))
+            end
+        end)
+    end
+
+    -- Infinite Jump (Space)
+    if input.KeyCode == Enum.KeyCode.Space and FeatureStates.InfiniteJump then
+        pcall(function()
+            if humanoid then
+                humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+            end
+        end)
+    end
+
+    -- Toggle GUI visibility (Right Ctrl)
+    if input.KeyCode == Enum.KeyCode.RightControl then
+        mainFrame.Visible = not mainFrame.Visible
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- NOTIFICATION TOAST SYSTEM
+-- ═══════════════════════════════════════════════════
+local toastContainer = Instance.new("Frame", sg)
+toastContainer.Name = "ToastContainer"
+toastContainer.Size = UDim2.new(0, 260, 0, 60)
+toastContainer.Position = UDim2.new(1, -280, 1, -80)
+toastContainer.BackgroundColor3 = C.bgCard
+toastContainer.BorderSizePixel = 0
+toastContainer.BackgroundTransparency = 1
+toastContainer.Visible = false
+corner(toastContainer, 12)
+stroke(toastContainer, C.accent, 1, 0.4)
+
+local toastIcon = Instance.new("ImageLabel", toastContainer)
+toastIcon.Size = UDim2.new(0, 36, 0, 36)
+toastIcon.Position = UDim2.new(0, 10, 0.5, -18)
+toastIcon.BackgroundColor3 = C.surface
+toastIcon.BorderSizePixel = 0
+toastIcon.Image = ""
+corner(toastIcon, 18)
+
+pcall(function()
+    toastIcon.Image = Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size48x48)
+end)
+
+local toastTitle = Instance.new("TextLabel", toastContainer)
+toastTitle.Size = UDim2.new(1, -60, 0, 18)
+toastTitle.Position = UDim2.new(0, 54, 0, 10)
+toastTitle.Text = "Welcome, " .. lp.DisplayName .. "!"
+toastTitle.Font = Enum.Font.GothamBold
+toastTitle.TextSize = 12
+toastTitle.TextColor3 = C.white
+toastTitle.TextXAlignment = Enum.TextXAlignment.Left
+toastTitle.BackgroundTransparency = 1
+
+local toastSub = Instance.new("TextLabel", toastContainer)
+toastSub.Size = UDim2.new(1, -60, 0, 14)
+toastSub.Position = UDim2.new(0, 54, 0, 30)
+toastSub.Text = "@" .. lp.Name
+toastSub.Font = Enum.Font.Gotham
+toastSub.TextSize = 10
+toastSub.TextColor3 = C.textMuted
+toastSub.TextXAlignment = Enum.TextXAlignment.Left
+toastSub.BackgroundTransparency = 1
+
+local function showToast()
+    toastContainer.Visible = true
+    toastContainer.Position = UDim2.new(1, -280, 1, 0)
+    toastContainer.BackgroundTransparency = 1
+    
+    tween(toastContainer, {BackgroundTransparency = 0, Position = UDim2.new(1, -280, 1, -80)}, 0.5, Enum.EasingStyle.Back)
+    task.wait(4)
+    tween(toastContainer, {BackgroundTransparency = 1, Position = UDim2.new(1, -280, 1, 0)}, 0.4)
+    task.wait(0.5)
+    toastContainer.Visible = false
+end
+
+-- ═══════════════════════════════════════════════════
+-- KEY VERIFICATION + MAIN GUI ENTRANCE
+-- ═══════════════════════════════════════════════════
+local function onKeyVerified()
+    pcall(function() VerifySound:Stop() end)
+    pcall(function() MainMusic:Play() end)
+
+    -- animate key card out
+    tween(keyScale, {Scale = 0}, 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.In)
+    tween(keyBrand, {ImageTransparency = 1}, 0.2)
+    tween(keySub, {TextTransparency = 1}, 0.2)
+    tween(keyInputLabel, {TextTransparency = 1}, 0.2)
+    tween(keyInput, {BackgroundTransparency = 1, TextTransparency = 1}, 0.2)
+    tween(keyBtn, {BackgroundTransparency = 1, TextTransparency = 1}, 0.2)
+    tween(keyFooter, {TextTransparency = 1}, 0.2)
+    tween(keyCardGrad, {BackgroundTransparency = 1}, 0.2)
+    tween(keyCardStroke, {Transparency = 1}, 0.2)
+    tween(keyOverlay, {BackgroundTransparency = 1}, 0.5)
+
+    task.wait(0.5)
+    keyOverlay.Visible = false
+
+    -- show main gui with entrance animation
+    mainFrame.BackgroundTransparency = 1
+    mainFrame.Position = UDim2.new(0, 20, 0, -100)
+    mainFrame.Visible = true
+    mainStroke.Transparency = 1
+
+    tween(mainFrame, {BackgroundTransparency = 0, Position = UDim2.new(0, 20, 0, 20)}, 0.6, Enum.EasingStyle.Back)
+    tween(mainStroke, {Transparency = 0.5}, 0.6)
+
+    -- fade in sidebar
+    sidebar.BackgroundTransparency = 1
+    sidebarMask.BackgroundTransparency = 1
+    task.wait(0.2)
+    tween(sidebar, {BackgroundTransparency = 0}, 0.4)
+    tween(sidebarMask, {BackgroundTransparency = 0}, 0.4)
+
+    -- fade in header
+    headerFrame.BackgroundTransparency = 1
+    tween(headerFrame, {BackgroundTransparency = 0}, 0.4)
+
+    -- fade in stats
+    statsBar.BackgroundTransparency = 1
+    task.wait(0.1)
+    tween(statsBar, {BackgroundTransparency = 0}, 0.4)
+
+    -- force home page entrance animation
+    currentPage = ""
+    switchPage("home")
+
+    -- show welcome toast
+    task.wait(0.5)
+    showToast()
+
+    -- Run Auto Execute Features
+    runAutoExecutes()
+end
+
+keyBtn.MouseButton1Click:Connect(function()
+    local entered = keyInput.Text
+    if entered == VALID_KEY then
+        keyStatus.Text = "✓ Key verified! Loading..."
+        keyStatus.TextColor3 = C.success
+        tween(keyBtn, {BackgroundColor3 = C.success}, 0.2)
+        keyBtn.Text = "VERIFIED ✓"
+        task.wait(0.8)
+        onKeyVerified()
+    else
+        keyStatus.Text = "✗ Invalid key. Try again."
+        keyStatus.TextColor3 = C.danger
+        tween(keyBtn, {BackgroundColor3 = C.danger}, 0.15)
+        tween(keyCard, {Position = UDim2.new(0.5, -195, 0.5, -160)}, 0.06)
+        task.wait(0.06)
+        tween(keyCard, {Position = UDim2.new(0.5, -185, 0.5, -160)}, 0.06)
+        task.wait(0.06)
+        tween(keyCard, {Position = UDim2.new(0.5, -190, 0.5, -160)}, 0.1)
+        task.wait(0.5)
+        tween(keyBtn, {BackgroundColor3 = C.accentDim}, 0.3)
+    end
+end)
+
+-- also verify on Enter key
+keyInput.FocusLost:Connect(function(enterPressed)
+    if enterPressed then
+        keyBtn.MouseButton1Click:Fire()
+    end
+end)
+
+-- ═══════════════════════════════════════════════════
+-- CLEANUP
+-- ═══════════════════════════════════════════════════
+lp.OnTeleport:Connect(function()
+    FeatureStates.ChatSpamActive = false
+    FeatureStates.Noclip = false
+    FeatureStates.ESP = false
+    FeatureStates.Facebang = false
+    FeatureStates.FacebangEnabled = false
+    FacebangTarget = nil
+    pcall(fbCleanup)
+    pcall(function() sg:Destroy() end)
+end)
+
+-- Emote While Moving Hook
+pcall(function()
+    local oldNamecall
+    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+        if not FeatureStates.EmoteWhileMoving then
+            return oldNamecall(self, ...)
+        end
+
+        local method = getnamecallmethod()
+        if method == "Stop" or method == "AdjustWeight" then
+            if typeof(self) == "Instance" and self.ClassName == "AnimationTrack" then
+                local p = self.Priority
+                if p == Enum.AnimationPriority.Action or p == Enum.AnimationPriority.Action2 or p == Enum.AnimationPriority.Action3 or p == Enum.AnimationPriority.Action4 then
+                    if method == "Stop" then
+                        return
+                    elseif method == "AdjustWeight" then
+                        local weight = ...
+                        if weight == 0 or weight == 0.001 then
+                            return
+                        end
+                    end
+                end
+            end
+        end
+        return oldNamecall(self, ...)
+    end)
+end)
+
+-- send a roblox notification on load
+pcall(function()
+    StarterGui:SetCore("SendNotification", {
+        Title = "Toshiro V1",
+        Text = "Script loaded! Enter your key.",
+        Duration = 5,
+    })
+end)
+
+-- done
+print("[Toshiro V1] Script loaded successfully!")
+print("[Toshiro V1] Press Right Ctrl to toggle GUI visibility.")
